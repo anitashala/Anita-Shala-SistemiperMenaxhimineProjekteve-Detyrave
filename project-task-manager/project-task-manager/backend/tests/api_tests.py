@@ -2,7 +2,6 @@
 
 Ekzekutimi (backend-i duhet të jetë i ndezur):
     python tests/api_tests.py
-    python tests/api_tests.py https://backend-yt.up.railway.app/api    (kundër versionit publik)
 
 Skripti regjistron përdorues të rinj me email unik në çdo ekzekutim, kështu që
 nuk varet nga seed.py. Rezultatet shfaqen në ekran dhe ruhen në tests/test_results.txt.

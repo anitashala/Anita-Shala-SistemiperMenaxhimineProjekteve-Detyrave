@@ -1,4 +1,4 @@
-Ekzekutimi: 2026-12-05 17:51
+Ekzekutimi: 2026-12-07 21:41
 API: http://localhost:8000/api
 
 ID   | Statusi | Skenari | Rezultati i pritur
