@@ -1,0 +1,39 @@
+Ekzekutimi: 2026-12-05 17:51
+API: http://localhost:8000/api
+
+ID   | Statusi | Skenari | Rezultati i pritur
+T01 | PASS | Regjistrim me të dhëna të vlefshme | 201 dhe përdoruesi krijohet
+T02 | PASS | Regjistrim me email të dyfishtë | 409 EMAIL_ALREADY_EXISTS
+T03 | PASS | Regjistrim me fjalëkalim shumë të shkurtër | 400 VALIDATION_ERROR
+T04 | PASS | Login me kredenciale të sakta | 200 dhe kthehet token
+T05 | PASS | Login me fjalëkalim të gabuar | 401 INVALID_CREDENTIALS, pa token
+T06 | PASS | Login me email që nuk ekziston | 401 me të njëjtin mesazh si T05
+T07 | PASS | SQL injection te email-i i login-it | 401, pa hyrje
+T08 | PASS | Endpoint privat pa token | 401 NOT_AUTHENTICATED
+T09 | PASS | Endpoint privat me token të rremë | 401 NOT_AUTHENTICATED
+T10 | PASS | Krijim projekti me emër bosh | 400 VALIDATION_ERROR
+T11 | PASS | Krijim projekti të vlefshëm | 201 dhe krijuesi është OWNER
+T12 | PASS | Emër projekti me karaktere SQL ruhet si tekst i thjeshtë | 201, emri i pandryshuar dhe tabela users ekziston
+T13 | PASS | Owner-i shton një anëtar me email | 201
+T14 | PASS | Jo-anëtar kërkon detyrat e projektit | 403 FORBIDDEN
+T15 | PASS | Krijim detyre pa titull | 400 VALIDATION_ERROR
+T16 | PASS | Krijim detyre me titull 151 karaktere | 400 VALIDATION_ERROR
+T17 | PASS | Caktim detyre te dikush që nuk është anëtar | 400 ASSIGNEE_NOT_MEMBER
+T18 | PASS | Krijim detyre të vlefshme të caktuar te një anëtar | 201 me status TODO
+T19 | PASS | Jo-anëtar tenton të krijojë detyrë në projekt | 403 FORBIDDEN
+T20 | PASS | Përgjegjësi i detyrës ndryshon statusin | 200 me status IN_PROGRESS
+T21 | PASS | Ndryshim statusi me vlerë të palejuar | 400 VALIDATION_ERROR
+T22 | PASS | Anëtar tenton të ndryshojë detyrë që nuk i përket | 403 FORBIDDEN
+T23 | PASS | Jo-anëtar tenton të ndryshojë detyrë | 403 FORBIDDEN
+T24 | PASS | Jo-anëtar tenton të fshijë detyrë | 403 dhe detyra mbetet në databazë
+T25 | PASS | Ndryshim i detyrës me ID që nuk ekziston | 404 TASK_NOT_FOUND
+T26 | PASS | Koment bosh | 400 VALIDATION_ERROR
+T27 | PASS | Anëtari shton koment dhe ai shfaqet në listë | 201 dhe komenti është në listë
+T28 | PASS | Jo-anëtar kërkon komentet e detyrës | 403 FORBIDDEN
+T29 | PASS | Dashboard: numrat sipas statusit përputhen me detyrat reale | shuma e by_status = numri i detyrave
+T30 | PASS | Owner-i tenton të hiqet nga projekti | 400 CANNOT_REMOVE_OWNER
+T31 | PASS | Anëtar (jo Owner) tenton të fshijë projektin | 403 FORBIDDEN
+T32 | PASS | Heqja e anëtarit i bën detyrat e tij të pacaktuara | 204 dhe assigned_to = null
+T33 | PASS | Fshirja e projektit fshin edhe detyrat e tij | 204 dhe projekti nuk gjendet më
+
+Rezultati: 33/33 PASS

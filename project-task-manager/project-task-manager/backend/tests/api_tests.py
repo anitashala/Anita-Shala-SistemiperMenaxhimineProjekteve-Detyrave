@@ -1,0 +1,284 @@
+"""Teste të automatizuara për API-n (pa instalim shtesë, vetëm Python).
+
+Ekzekutimi (backend-i duhet të jetë i ndezur):
+    python tests/api_tests.py
+    python tests/api_tests.py https://backend-yt.up.railway.app/api    (kundër versionit publik)
+
+Skripti regjistron përdorues të rinj me email unik në çdo ekzekutim, kështu që
+nuk varet nga seed.py. Rezultatet shfaqen në ekran dhe ruhen në tests/test_results.txt.
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime
+
+BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:8000/api"
+PASSWORD = "Test1234!"
+RUN_ID = uuid.uuid4().hex[:8]
+RESULTS = []
+
+
+def call(method, path, body=None, token=None):
+    """Dërgon një kërkesë HTTP dhe kthen (kodi_status, përgjigja_JSON)."""
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(BASE + path, data=data, method=method)
+    request.add_header("Content-Type", "application/json")
+    if token:
+        request.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            raw = response.read().decode("utf-8")
+            return response.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode("utf-8")
+        try:
+            return error.code, json.loads(raw)
+        except ValueError:
+            return error.code, None
+    except urllib.error.URLError as error:
+        print(f"Nuk u lidh me serverin ({BASE}): {error.reason}")
+        print("Kontrollo që backend-i është i ndezur (uvicorn app.main:app --reload).")
+        sys.exit(1)
+
+
+def data_of(response):
+    return response[1] if isinstance(response[1], dict) else {}
+
+
+def is_error(response, status, error=None):
+    """Kontrollon kodin HTTP dhe, nëse jepet, kodin e gabimit në format-in tonë."""
+    if response[0] != status:
+        return False
+    return error is None or data_of(response).get("error") == error
+
+
+def check(test_id, scenario, expected, condition, detail=""):
+    status = "PASS" if condition else "FAIL"
+    RESULTS.append((test_id, scenario, expected, status))
+    line = f"{test_id}  {status}  {scenario}"
+    if not condition and detail:
+        line += f"   -> {detail}"
+    print(line)
+
+
+def finish():
+    passed = sum(1 for r in RESULTS if r[3] == "PASS")
+    total = len(RESULTS)
+    print(f"\nRezultati: {passed}/{total} PASS")
+
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_results.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(f"Ekzekutimi: {datetime.now():%Y-%m-%d %H:%M}\n")
+        file.write(f"API: {BASE}\n\n")
+        file.write("ID   | Statusi | Skenari | Rezultati i pritur\n")
+        for test_id, scenario, expected, status in RESULTS:
+            file.write(f"{test_id} | {status} | {scenario} | {expected}\n")
+        file.write(f"\nRezultati: {passed}/{total} PASS\n")
+    print(f"U ruajt te {path}")
+    sys.exit(0 if passed == total else 1)
+
+
+def email(role):
+    return f"autotest_{RUN_ID}_{role}@test.com"
+
+
+def register(role):
+    return call(
+        "POST",
+        "/auth/register",
+        {"full_name": f"Auto {role}", "email": email(role), "password": PASSWORD},
+    )
+
+
+def login(role, password=PASSWORD):
+    return call("POST", "/auth/login", {"email": email(role), "password": password})
+
+
+print(f"API: {BASE}   (ekzekutimi {RUN_ID})\n")
+
+# ---------------------------------------------------------------- Autentikimi
+r = register("owner")
+owner_id = data_of(r).get("id")
+check("T01", "Regjistrim me të dhëna të vlefshme", "201 dhe përdoruesi krijohet",
+      r[0] == 201 and data_of(r).get("email") == email("owner"), f"status {r[0]}")
+
+r = register("owner")
+check("T02", "Regjistrim me email të dyfishtë", "409 EMAIL_ALREADY_EXISTS",
+      is_error(r, 409, "EMAIL_ALREADY_EXISTS"), f"status {r[0]}")
+
+r = call("POST", "/auth/register",
+         {"full_name": "Short", "email": email("short"), "password": "123"})
+check("T03", "Regjistrim me fjalëkalim shumë të shkurtër", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+member_id = data_of(register("member")).get("id")
+outsider_id = data_of(register("outsider")).get("id")
+
+r = login("owner")
+owner_token = data_of(r).get("access_token")
+check("T04", "Login me kredenciale të sakta", "200 dhe kthehet token",
+      r[0] == 200 and bool(owner_token), f"status {r[0]}")
+member_token = data_of(login("member")).get("access_token")
+outsider_token = data_of(login("outsider")).get("access_token")
+
+if not (owner_token and member_token and outsider_token and owner_id and member_id and outsider_id):
+    print("\nPërgatitja e përdoruesve dështoi; testet e tjera nuk mund të vazhdojnë.")
+    finish()
+
+wrong = login("owner", "fjalekalim-i-gabuar")
+check("T05", "Login me fjalëkalim të gabuar", "401 INVALID_CREDENTIALS, pa token",
+      is_error(wrong, 401, "INVALID_CREDENTIALS") and "access_token" not in data_of(wrong),
+      f"status {wrong[0]}")
+
+unknown = call("POST", "/auth/login",
+               {"email": f"nuk_ekziston_{RUN_ID}@test.com", "password": PASSWORD})
+check("T06", "Login me email që nuk ekziston", "401 me të njëjtin mesazh si T05",
+      is_error(unknown, 401, "INVALID_CREDENTIALS")
+      and data_of(unknown).get("message") == data_of(wrong).get("message"),
+      f"status {unknown[0]}")
+
+r = call("POST", "/auth/login", {"email": "' OR '1'='1", "password": "x"})
+check("T07", "SQL injection te email-i i login-it", "401, pa hyrje",
+      r[0] == 401 and "access_token" not in data_of(r), f"status {r[0]}")
+
+r = call("GET", "/projects")
+check("T08", "Endpoint privat pa token", "401 NOT_AUTHENTICATED",
+      is_error(r, 401, "NOT_AUTHENTICATED"), f"status {r[0]}")
+
+r = call("GET", "/projects", token="abc.def.ghi")
+check("T09", "Endpoint privat me token të rremë", "401 NOT_AUTHENTICATED",
+      is_error(r, 401, "NOT_AUTHENTICATED"), f"status {r[0]}")
+
+# ------------------------------------------------------------------ Projektet
+r = call("POST", "/projects", {"name": "   "}, owner_token)
+check("T10", "Krijim projekti me emër bosh", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("POST", "/projects", {"name": f"Projekt testues {RUN_ID}", "description": "Test"}, owner_token)
+project_id = data_of(r).get("id")
+check("T11", "Krijim projekti të vlefshëm", "201 dhe krijuesi është OWNER",
+      r[0] == 201 and data_of(r).get("my_role") == "OWNER", f"status {r[0]}")
+if not project_id:
+    print("\nProjekti nuk u krijua; testet e tjera nuk mund të vazhdojnë.")
+    finish()
+
+sql_name = "'; DROP TABLE users; --"
+r = call("POST", "/projects", {"name": sql_name}, owner_token)
+still_works = login("owner")[0] == 200
+check("T12", "Emër projekti me karaktere SQL ruhet si tekst i thjeshtë",
+      "201, emri i pandryshuar dhe tabela users ekziston",
+      r[0] == 201 and data_of(r).get("name") == sql_name and still_works, f"status {r[0]}")
+if data_of(r).get("id"):
+    call("DELETE", f"/projects/{data_of(r)['id']}", token=owner_token)
+
+r = call("POST", f"/projects/{project_id}/members", {"email": email("member")}, owner_token)
+check("T13", "Owner-i shton një anëtar me email", "201",
+      r[0] == 201, f"status {r[0]}")
+
+r = call("GET", f"/projects/{project_id}/tasks", token=outsider_token)
+check("T14", "Jo-anëtar kërkon detyrat e projektit", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+# -------------------------------------------------------------------- Detyrat
+r = call("POST", "/tasks", {"project_id": project_id}, owner_token)
+check("T15", "Krijim detyre pa titull", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("POST", "/tasks", {"project_id": project_id, "title": "x" * 151}, owner_token)
+check("T16", "Krijim detyre me titull 151 karaktere", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("POST", "/tasks",
+         {"project_id": project_id, "title": "Detyrë", "assigned_to": outsider_id}, owner_token)
+check("T17", "Caktim detyre te dikush që nuk është anëtar", "400 ASSIGNEE_NOT_MEMBER",
+      is_error(r, 400, "ASSIGNEE_NOT_MEMBER"), f"status {r[0]}")
+
+r = call("POST", "/tasks",
+         {"project_id": project_id, "title": "Detyra 1", "priority": "HIGH",
+          "assigned_to": member_id, "deadline": "2026-12-31"}, owner_token)
+task1 = data_of(r).get("id")
+check("T18", "Krijim detyre të vlefshme të caktuar te një anëtar", "201 me status TODO",
+      r[0] == 201 and data_of(r).get("status") == "TODO", f"status {r[0]}")
+
+r = call("POST", "/tasks", {"project_id": project_id, "title": "Detyra 2 (pa caktuar)"}, owner_token)
+task2 = data_of(r).get("id")
+if not (task1 and task2):
+    print("\nDetyrat nuk u krijuan; testet e tjera nuk mund të vazhdojnë.")
+    finish()
+
+r = call("POST", "/tasks", {"project_id": project_id, "title": "Hyrje e paautorizuar"}, outsider_token)
+check("T19", "Jo-anëtar tenton të krijojë detyrë në projekt", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{task1}", {"status": "IN_PROGRESS"}, member_token)
+check("T20", "Përgjegjësi i detyrës ndryshon statusin", "200 me status IN_PROGRESS",
+      r[0] == 200 and data_of(r).get("status") == "IN_PROGRESS", f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{task1}", {"status": "FINISHED"}, owner_token)
+check("T21", "Ndryshim statusi me vlerë të palejuar", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{task2}", {"status": "DONE"}, member_token)
+check("T22", "Anëtar tenton të ndryshojë detyrë që nuk i përket", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{task1}", {"title": "Ndryshim i paautorizuar"}, outsider_token)
+check("T23", "Jo-anëtar tenton të ndryshojë detyrë", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+r = call("DELETE", f"/tasks/{task1}", token=outsider_token)
+tasks = call("GET", f"/projects/{project_id}/tasks", token=owner_token)[1] or []
+check("T24", "Jo-anëtar tenton të fshijë detyrë", "403 dhe detyra mbetet në databazë",
+      is_error(r, 403, "FORBIDDEN") and any(t["id"] == task1 for t in tasks), f"status {r[0]}")
+
+r = call("PATCH", "/tasks/999999", {"status": "DONE"}, owner_token)
+check("T25", "Ndryshim i detyrës me ID që nuk ekziston", "404 TASK_NOT_FOUND",
+      is_error(r, 404, "TASK_NOT_FOUND"), f"status {r[0]}")
+
+# -------------------------------------------------------------------- Komentet
+r = call("POST", f"/tasks/{task1}/comments", {"content": "   "}, member_token)
+check("T26", "Koment bosh", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+comment_text = f"Koment testues {RUN_ID}"
+r = call("POST", f"/tasks/{task1}/comments", {"content": comment_text}, member_token)
+listed = call("GET", f"/tasks/{task1}/comments", token=owner_token)[1] or []
+check("T27", "Anëtari shton koment dhe ai shfaqet në listë", "201 dhe komenti është në listë",
+      r[0] == 201 and any(c["content"] == comment_text for c in listed), f"status {r[0]}")
+
+r = call("GET", f"/tasks/{task1}/comments", token=outsider_token)
+check("T28", "Jo-anëtar kërkon komentet e detyrës", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+# ------------------------------------------------------------------- Dashboard
+dash = call("GET", "/dashboard", token=owner_token)
+tasks = call("GET", f"/projects/{project_id}/tasks", token=owner_token)[1] or []
+total_by_status = sum((data_of(dash).get("by_status") or {}).values())
+check("T29", "Dashboard: numrat sipas statusit përputhen me detyrat reale",
+      "shuma e by_status = numri i detyrave", dash[0] == 200 and total_by_status == len(tasks),
+      f"by_status={total_by_status}, detyra={len(tasks)}")
+
+# --------------------------------------------- Rregullat e projektit dhe pastrimi
+r = call("DELETE", f"/projects/{project_id}/members/{owner_id}", token=owner_token)
+check("T30", "Owner-i tenton të hiqet nga projekti", "400 CANNOT_REMOVE_OWNER",
+      is_error(r, 400, "CANNOT_REMOVE_OWNER"), f"status {r[0]}")
+
+r = call("DELETE", f"/projects/{project_id}", token=member_token)
+check("T31", "Anëtar (jo Owner) tenton të fshijë projektin", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+r = call("DELETE", f"/projects/{project_id}/members/{member_id}", token=owner_token)
+tasks = call("GET", f"/projects/{project_id}/tasks", token=owner_token)[1] or []
+unassigned = next((t for t in tasks if t["id"] == task1), {}).get("assigned_to", "mungon") is None
+check("T32", "Heqja e anëtarit i bën detyrat e tij të pacaktuara", "204 dhe assigned_to = null",
+      r[0] == 204 and unassigned, f"status {r[0]}")
+
+r = call("DELETE", f"/projects/{project_id}", token=owner_token)
+after = call("GET", f"/projects/{project_id}/tasks", token=owner_token)
+check("T33", "Fshirja e projektit fshin edhe detyrat e tij", "204 dhe projekti nuk gjendet më",
+      r[0] == 204 and after[0] == 404, f"status {r[0]}, pas fshirjes {after[0]}")
+
+finish()
