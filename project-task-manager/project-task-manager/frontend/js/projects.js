@@ -7,13 +7,21 @@ const projectForm = document.getElementById("project-form");
 const projectMessage = document.getElementById("project-message");
 const projectsState = document.getElementById("projects-state");
 const projectsList = document.getElementById("projects-list");
+const projectsCount = document.getElementById("projects-count");
+
+// Numri i projekteve nën titull, me njëjës ose shumës
+function showCount(total) {
+  projectsCount.textContent = total === 1 ? "1 projekt" : total + " projekte";
+}
 
 async function loadProjects() {
   setState(projectsState, "loading", "Duke ngarkuar projektet…");
   projectsList.textContent = "";
+  projectsCount.textContent = "";
 
   try {
     const projects = (await apiRequest("/projects")) || [];
+    showCount(projects.length);
     if (projects.length === 0) {
       setState(projectsState, "empty", "Nuk keni asnjë projekt. Krijoni të parin më sipër.");
       return;
@@ -21,23 +29,33 @@ async function loadProjects() {
     setState(projectsState, "none");
     projects.forEach((project) => projectsList.appendChild(renderProject(project)));
   } catch (error) {
+    projectsCount.textContent = "";
     setState(projectsState, "error", error.message, loadProjects);
   }
 }
 
+// Krijon kartën e një projekti. Çdo tekst vendoset me textContent (përmes el()), kështu që nuk ka rrezik XSS.
 function renderProject(project) {
   const card = el("article", "card");
 
+  // Shkronja e parë e emrit; ngjyra zgjidhet nga id-ja (5 nuanca), që kartat të dallohen
+  const top = el("div", "card-top");
+  const mark = el("span", "card-mark", project.name.charAt(0).toUpperCase());
+  mark.dataset.tone = String(project.id % 5);
+  top.appendChild(mark);
+  top.appendChild(el("span", "badge badge-" + project.my_role, project.my_role === "OWNER" ? "Pronar" : "Anëtar"));
+  card.appendChild(top);
+
   card.appendChild(el("h3", null, project.name));
-  card.appendChild(el("span", "badge badge-" + project.my_role, project.my_role === "OWNER" ? "Pronar" : "Anëtar"));
-  if (project.description) card.appendChild(el("p", null, project.description));
-  if (project.deadline) card.appendChild(el("p", "muted", "Afati: " + formatDate(project.deadline)));
+  if (project.description) card.appendChild(el("p", "card-text", project.description));
+  card.appendChild(renderDeadline(project.deadline));
 
   const actions = el("div", "card-actions");
   const open = el("a", "btn btn-small", "Hap projektin");
   open.href = "tasks.html?project=" + project.id;
   actions.appendChild(open);
 
+  // Vetëm Owner-i e sheh butonin e fshirjes (backend-i e kontrollon përsëri)
   if (project.my_role === "OWNER") {
     const remove = el("button", "btn btn-danger btn-small", "Fshij");
     remove.type = "button";
@@ -46,6 +64,17 @@ function renderProject(project) {
   }
   card.appendChild(actions);
   return card;
+}
+
+// Afati si etiketë; e kuqe nëse data ka kaluar
+function renderDeadline(deadline) {
+  const wrapper = el("div", "card-meta");
+  if (!deadline) {
+    wrapper.appendChild(el("span", "chip chip-none", "Pa afat"));
+    return wrapper;
+  }
+  wrapper.appendChild(el("span", isPast(deadline) ? "chip chip-late" : "chip", "Afati: " + formatDate(deadline)));
+  return wrapper;
 }
 
 async function deleteProject(project) {
@@ -72,6 +101,7 @@ projectForm.addEventListener("submit", async (event) => {
     return;
   }
 
+  // Butoni çaktivizohet gjatë kërkesës, që projekti të mos krijohet dy herë
   const button = projectForm.querySelector("button[type=submit]");
   button.disabled = true;
   try {

@@ -3,41 +3,69 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b0a30">
   <title>Projektet – Menaxhimi i projekteve</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
   <header class="topbar">
-    <span class="brand">Menaxhimi i projekteve</span>
+    <span class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <rect x="2" y="3" width="4.4" height="14" rx="1.4" fill="#fff"/>
+          <rect x="7.8" y="3" width="4.4" height="9" rx="1.4" fill="#fff" fill-opacity=".8"/>
+          <rect x="13.6" y="3" width="4.4" height="5.5" rx="1.4" fill="#fff" fill-opacity=".6"/>
+        </svg>
+      </span>
+      Menaxhimi i projekteve
+    </span>
     <nav>
-      <a href="projects.html">Projektet</a>
+      <a href="projects.html" aria-current="page">Projektet</a>
       <a href="dashboard.html">Dashboard</a>
       <button type="button" id="logout-btn" class="btn btn-light btn-small">Dil</button>
     </nav>
   </header>
 
   <main class="container">
-    <div class="page-head"><h1>Projektet e mia</h1></div>
+    <div class="page-head">
+      <h1>Projektet e mia</h1>
+      <p id="projects-count" class="muted" aria-live="polite"></p>
+    </div>
 
-    <form id="project-form" class="panel" novalidate>
-      <h2>Projekt i ri</h2>
+    <form id="project-form" class="panel panel-lg" novalidate>
+      <div class="panel-head">
+        <span class="panel-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+        <div>
+          <h2>Projekt i ri</h2>
+          <p class="muted">Emri mjafton për të nisur. Përshkrimi dhe afati janë opsionale.</p>
+        </div>
+      </div>
+
       <div id="project-message" class="message" hidden></div>
-      <div class="field">
-        <label for="project-name">Emri i projektit</label>
-        <input id="project-name" type="text" maxlength="120">
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="project-name">Emri i projektit</label>
+          <input id="project-name" type="text" maxlength="120" placeholder="p.sh. Prezantimi final">
+        </div>
+        <div class="field">
+          <label for="project-deadline">Afati (opsional)</label>
+          <input id="project-deadline" type="date">
+        </div>
+        <div class="field span-all">
+          <label for="project-description">Përshkrimi (opsional)</label>
+          <textarea id="project-description"></textarea>
+        </div>
       </div>
-      <div class="field">
-        <label for="project-description">Përshkrimi (opsional)</label>
-        <textarea id="project-description"></textarea>
+
+      <div class="form-actions">
+        <button type="submit" class="btn">Krijo projektin</button>
       </div>
-      <div class="field">
-        <label for="project-deadline">Afati (opsional)</label>
-        <input id="project-deadline" type="date">
-      </div>
-      <button type="submit" class="btn">Krijo projektin</button>
     </form>
 
     <div id="projects-state" class="state" hidden></div>

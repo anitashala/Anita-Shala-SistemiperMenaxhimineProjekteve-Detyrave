@@ -96,3 +96,8 @@ function formatDate(value) {
   const [year, month, day] = String(value).slice(0, 10).split("-");
   return `${day}.${month}.${year}`;
 }
+
+// Datat vijnë si YYYY-MM-DD, prandaj krahasohen si tekst me datën e sotme lokale (formati "sv-SE" jep po këtë format)
+function isPast(value) {
+  return String(value).slice(0, 10) < new Date().toLocaleDateString("sv-SE");
+}

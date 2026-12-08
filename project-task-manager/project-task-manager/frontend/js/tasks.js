@@ -19,8 +19,45 @@ const taskMessage = document.getElementById("task-message");
 const assigneeSelect = document.getElementById("task-assignee");
 const tasksState = document.getElementById("tasks-state");
 const tasksList = document.getElementById("tasks-list");
+const tasksCount = document.getElementById("tasks-count");
+const progressBox = document.getElementById("progress");
+const progressFill = document.getElementById("progress-fill");
+const progressText = document.getElementById("progress-text");
 
 let myRole = null;
+
+// ---------- Ndihmëse për pamjen ----------
+// Inicialet e emrit, p.sh. "Anita Shala" -> "AS"
+function initials(name) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
+}
+
+// Nuanca e avatarit del nga emri, kështu që i njëjti person ka gjithmonë të njëjtën ngjyrë (5 nuanca në CSS)
+function toneFor(name) {
+  let sum = 0;
+  for (const character of name) sum += character.charCodeAt(0);
+  return String(sum % 5);
+}
+
+function makeAvatar(name, extraClass) {
+  const avatar = el("span", extraClass ? "avatar " + extraClass : "avatar", initials(name));
+  avatar.dataset.tone = toneFor(name);
+  avatar.setAttribute("aria-hidden", "true");
+  return avatar;
+}
+
+// Numri i detyrave dhe shiriti i përparimit (sa detyra janë "Përfunduar")
+function showProgress(tasks) {
+  tasksCount.textContent = tasks.length === 1 ? "1 detyrë" : tasks.length + " detyra";
+  if (tasks.length === 0) {
+    progressBox.hidden = true;
+    return;
+  }
+  const done = tasks.filter((task) => task.status === "DONE").length;
+  progressFill.style.width = Math.round((done / tasks.length) * 100) + "%";
+  progressText.textContent = `${done} nga ${tasks.length} detyra të përfunduara`;
+  progressBox.hidden = false;
+}
 
 // ---------- Projekti ----------
 async function loadProject() {
@@ -53,11 +90,15 @@ async function loadMembers() {
     assigneeSelect.appendChild(none);
 
     members.forEach((member) => {
-      const item = el("li");
-      const info = el("span");
-      info.appendChild(el("strong", null, member.full_name));
-      info.appendChild(el("span", "muted", "  " + member.email + "  "));
-      info.appendChild(el("span", "badge badge-" + member.member_role, member.member_role === "OWNER" ? "Pronar" : "Anëtar"));
+      const item = el("li", "member");
+      item.appendChild(makeAvatar(member.full_name));
+
+      const info = el("div", "member-info");
+      const name = el("div", "member-name");
+      name.appendChild(el("strong", null, member.full_name));
+      name.appendChild(el("span", "badge badge-" + member.member_role, member.member_role === "OWNER" ? "Pronar" : "Anëtar"));
+      info.appendChild(name);
+      info.appendChild(el("span", "muted member-email", member.email));
       item.appendChild(info);
 
       if (myRole === "OWNER" && member.member_role !== "OWNER") {
@@ -119,6 +160,7 @@ async function loadTasks() {
 
   try {
     const tasks = (await apiRequest(`/projects/${projectId}/tasks`)) || [];
+    showProgress(tasks);
     if (tasks.length === 0) {
       setState(tasksState, "empty", "Ky projekt nuk ka ende detyra. Krijo të parën më sipër.");
       return;
@@ -126,6 +168,8 @@ async function loadTasks() {
     setState(tasksState, "none");
     tasks.forEach((task) => tasksList.appendChild(renderTask(task)));
   } catch (error) {
+    tasksCount.textContent = "";
+    progressBox.hidden = true;
     setState(tasksState, "error", error.message, loadTasks);
   }
 }
@@ -136,13 +180,28 @@ function renderTask(task) {
 
   const head = el("div", "task-head");
   head.appendChild(el("h3", null, task.title));
-  head.appendChild(el("span", "badge badge-" + task.priority, "Prioriteti: " + PRIORITY_LABELS[task.priority]));
+  const priority = el("span", "badge badge-" + task.priority, PRIORITY_LABELS[task.priority]);
+  priority.title = "Prioriteti";
+  head.appendChild(priority);
   card.appendChild(head);
 
-  const meta = [task.assigned_to_name ? "Përgjegjës: " + task.assigned_to_name : "Pa caktuar"];
-  if (task.deadline) meta.push("Afati: " + formatDate(task.deadline));
-  card.appendChild(el("p", "task-meta", meta.join(" – ")));
-  if (task.description) card.appendChild(el("p", null, task.description));
+  const meta = el("div", "task-meta");
+  if (task.assigned_to_name) {
+    const person = el("span", "person");
+    person.title = "Përgjegjësi";
+    person.appendChild(makeAvatar(task.assigned_to_name, "avatar-sm"));
+    person.appendChild(document.createTextNode(task.assigned_to_name));
+    meta.appendChild(person);
+  } else {
+    meta.appendChild(el("span", "chip chip-none chip-plain", "Pa caktuar"));
+  }
+  if (task.deadline) {
+    // Afati i kaluar tregohet me të kuqe vetëm nëse detyra nuk është e përfunduar
+    const late = task.status !== "DONE" && isPast(task.deadline);
+    meta.appendChild(el("span", late ? "chip chip-late" : "chip", "Afati: " + formatDate(task.deadline)));
+  }
+  card.appendChild(meta);
+  if (task.description) card.appendChild(el("p", "task-text", task.description));
 
   const controls = el("div", "task-controls");
 
@@ -157,13 +216,11 @@ function renderTask(task) {
     });
     select.addEventListener("change", () => changeStatus(task, select.value));
     controls.appendChild(select);
-
-    const remove = el("button", "btn btn-danger btn-small", "Fshij");
-    remove.type = "button";
-    remove.addEventListener("click", () => deleteTask(task));
-    controls.appendChild(remove);
   } else {
-    controls.appendChild(el("span", "status-text", STATUS_LABELS[task.status]));
+    // Pa të drejtë ndryshimi shfaqet vetëm statusi si tekst, pa dropdown dhe pa "Fshij"
+    const status = el("span", "status-pill", STATUS_LABELS[task.status]);
+    status.dataset.status = task.status;
+    controls.appendChild(status);
   }
 
   const commentsPanel = el("div", "comments");
@@ -176,7 +233,16 @@ function renderTask(task) {
       buildCommentsPanel(task.id, commentsPanel);
     }
   });
-  controls.appendChild(toggle);
+
+  const actions = el("div", "task-actions");
+  actions.appendChild(toggle);
+  if (task.can_edit) {
+    const remove = el("button", "btn btn-danger btn-small", "Fshij");
+    remove.type = "button";
+    remove.addEventListener("click", () => deleteTask(task));
+    actions.appendChild(remove);
+  }
+  controls.appendChild(actions);
 
   card.appendChild(controls);
   card.appendChild(commentsPanel);
@@ -309,11 +375,15 @@ async function loadComments(taskId, list, state) {
     setState(state, "none");
     comments.forEach((comment) => {
       const item = el("div", "comment");
-      const head = el("p");
+      item.appendChild(makeAvatar(comment.author_name, "avatar-md"));
+
+      const body = el("div", "comment-body");
+      const head = el("p", "comment-head");
       head.appendChild(el("strong", null, comment.author_name));
-      head.appendChild(el("span", "muted", "  " + formatDate(comment.created_at)));
-      item.appendChild(head);
-      item.appendChild(el("p", null, comment.content));
+      head.appendChild(el("span", "muted", formatDate(comment.created_at)));
+      body.appendChild(head);
+      body.appendChild(el("p", null, comment.content));
+      item.appendChild(body);
       list.appendChild(item);
     });
   } catch (error) {
