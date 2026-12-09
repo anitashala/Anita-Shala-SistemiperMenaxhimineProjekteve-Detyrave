@@ -8,6 +8,10 @@ DB_PORT = int(os.getenv("DB_PORT", "3306"))
 DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_NAME = os.getenv("DB_NAME", "task_manager")
+DB_SSL_CA = os.getenv("DB_SSL_CA", "")
+if DB_SSL_CA.lower() == "certifi":
+    import certifi
+    DB_SSL_CA = certifi.where()
 
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
