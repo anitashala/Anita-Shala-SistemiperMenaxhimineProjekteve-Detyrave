@@ -1,7 +1,10 @@
 // api.js – i vetmi vend ku bëhen thirrjet fetch() drejt backend-it,
 // plus disa funksione ndihmëse të përbashkëta për të gjitha faqet.
 
-const API_URL = "http://localhost:8000/api";
+const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const API_URL = isLocal
+  ? "http://localhost:8000/api"
+  : "https://taskmanager-l5ms.onrender.com/api";
 
 const STATUS_LABELS = {
   TODO: "Për t’u bërë",
