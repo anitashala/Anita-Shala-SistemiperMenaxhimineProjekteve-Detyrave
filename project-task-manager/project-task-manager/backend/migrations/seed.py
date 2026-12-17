@@ -18,13 +18,18 @@ from app.security import hash_password  # noqa: E402
 
 PASSWORD = "Test1234!"
 
-connection = mysql.connector.connect(
-    host=config.DB_HOST,
-    port=config.DB_PORT,
-    user=config.DB_USER,
-    password=config.DB_PASSWORD,
-    database=config.DB_NAME,
-)
+options = {
+    "host": config.DB_HOST,
+    "port": config.DB_PORT,
+    "user": config.DB_USER,
+    "password": config.DB_PASSWORD,
+    "database": config.DB_NAME,
+}
+if config.DB_SSL_CA:
+    options["ssl_ca"] = config.DB_SSL_CA
+    options["ssl_verify_cert"] = True
+
+connection = mysql.connector.connect(**options)
 cursor = connection.cursor()
 
 cursor.execute("SELECT COUNT(*) FROM users WHERE email = 'ana@test.com'")
