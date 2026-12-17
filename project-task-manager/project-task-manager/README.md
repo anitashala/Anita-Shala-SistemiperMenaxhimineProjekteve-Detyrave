@@ -3,6 +3,13 @@
 Aplikacion web për menaxhimin e projekteve dhe detyrave të ekipeve të vogla.
 Backend: Python + FastAPI + MySQL 8 + JWT/bcrypt. Frontend: HTML, CSS dhe JavaScript.
 
+## Versioni online
+
+- Aplikacioni: https://taskmanager-frontend-bw9a.onrender.com
+- API (Swagger): https://taskmanager-l5ms.onrender.com/docs
+- Llogari për demonstrim: ana@test.com, fjalëkalimi `Test1234!`
+- Shënim: hapja e parë mund të zgjasë rreth një minutë, sepse shërbimi falas në Render fiket kur nuk përdoret.
+
 ## Struktura
 
 ```
