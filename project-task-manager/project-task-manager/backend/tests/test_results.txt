@@ -1,5 +1,5 @@
-Ekzekutimi: 2026-12-16 10:17
-API: https://taskmanager-l5ms.onrender.com/api
+Ekzekutimi: 2026-12-25 12:17
+API: http://localhost:8000/api
 
 ID   | Statusi | Skenari | Rezultati i pritur
 T01 | PASS | Regjistrim me të dhëna të vlefshme | 201 dhe përdoruesi krijohet
@@ -13,7 +13,7 @@ T08 | PASS | Endpoint privat pa token | 401 NOT_AUTHENTICATED
 T09 | PASS | Endpoint privat me token të rremë | 401 NOT_AUTHENTICATED
 T10 | PASS | Krijim projekti me emër bosh | 400 VALIDATION_ERROR
 T11 | PASS | Krijim projekti të vlefshëm | 201 dhe krijuesi është OWNER
-T12 | FAIL | Emër projekti me karaktere SQL ruhet si tekst i thjeshtë | 201, emri i pandryshuar dhe tabela users ekziston
+T12 | PASS | Emër projekti me karaktere SQL ruhet si tekst i thjeshtë | 201, emri i pandryshuar dhe tabela users ekziston
 T13 | PASS | Owner-i shton një anëtar me email | 201
 T14 | PASS | Jo-anëtar kërkon detyrat e projektit | 403 FORBIDDEN
 T15 | PASS | Krijim detyre pa titull | 400 VALIDATION_ERROR
@@ -35,5 +35,10 @@ T30 | PASS | Owner-i tenton të hiqet nga projekti | 400 CANNOT_REMOVE_OWNER
 T31 | PASS | Anëtar (jo Owner) tenton të fshijë projektin | 403 FORBIDDEN
 T32 | PASS | Heqja e anëtarit i bën detyrat e tij të pacaktuara | 204 dhe assigned_to = null
 T33 | PASS | Fshirja e projektit fshin edhe detyrat e tij | 204 dhe projekti nuk gjendet më
+T34 | PASS | 5 përpjekje të gabuara radhazi | çdo përpjekje kthen 401
+T35 | PASS | Përpjekja pas kufirit bllokohet | 429 TOO_MANY_ATTEMPTS
+T36 | PASS | Fjalëkalimi i saktë refuzohet gjatë bllokimit | 429 TOO_MANY_ATTEMPTS, pa token
+T37 | PASS | Email që nuk ekziston bllokohet njësoj | 401 deri te kufiri, pastaj 429 (pa zbuluar nëse email-i ekziston)
+T38 | PASS | Kyçja e suksesshme e zeron numëruesin e dështimeve | 200 para dhe pas serisë së dytë të gabimeve
 
-Rezultati: 32/33 PASS
+Rezultati: 38/38 PASS

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -7,21 +9,25 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 class AppError(Exception):
     """Gabim i kontrolluar i aplikacionit: kod HTTP + kod i qëndrueshëm + mesazh."""
 
-    def __init__(self, status_code: int, error: str, message: str):
+    def __init__(self, status_code: int, error: str, message: str, headers: Optional[dict] = None):
         self.status_code = status_code
         self.error = error
         self.message = message
+        self.headers = headers
 
 
-def error_response(status_code: int, error: str, message: str) -> JSONResponse:
+def error_response(
+    status_code: int, error: str, message: str, headers: Optional[dict] = None
+) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={"success": False, "error": error, "message": message},
+        headers=headers,
     )
 
 
 async def app_error_handler(request: Request, exc: AppError):
-    return error_response(exc.status_code, exc.error, exc.message)
+    return error_response(exc.status_code, exc.error, exc.message, exc.headers)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError):

@@ -66,3 +66,12 @@ CREATE TABLE comments (
 );
 
 CREATE INDEX idx_tasks_deadline ON tasks(deadline);
+
+-- Përpjekjet e dështuara të kyçjes (mbrojtje nga brute-force). Rreshtat fshihen automatikisht
+-- pas kyçjes së suksesshme ose kur dalin nga dritarja kohore.
+CREATE TABLE login_attempts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(150) NOT NULL,
+  attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_login_attempts_email_time (email, attempted_at)
+);

@@ -280,4 +280,40 @@ after = call("GET", f"/projects/{project_id}/tasks", token=owner_token)
 check("T33", "Fshirja e projektit fshin edhe detyrat e tij", "204 dhe projekti nuk gjendet më",
       r[0] == 204 and after[0] == 404, f"status {r[0]}, pas fshirjes {after[0]}")
 
+# ------------------------------------------------ Mbrojtja nga brute-force
+# Përdor llogari të reja (email unik për çdo ekzekutim), kështu që nuk bllokon përdoruesit e vërtetë.
+# Vlera duhet të përputhet me MAX_LOGIN_ATTEMPTS të serverit (parazgjedhja 5).
+MAX_ATTEMPTS = int(os.environ.get("MAX_LOGIN_ATTEMPTS", "5"))
+WRONG = "FjalekalimIGabuar9!"
+
+register("lock")
+statuses = [login("lock", WRONG)[0] for _ in range(MAX_ATTEMPTS)]
+check("T34", f"{MAX_ATTEMPTS} përpjekje të gabuara radhazi", "çdo përpjekje kthen 401",
+      all(code == 401 for code in statuses), f"statuset {statuses}")
+
+r = login("lock", WRONG)
+check("T35", "Përpjekja pas kufirit bllokohet", "429 TOO_MANY_ATTEMPTS",
+      is_error(r, 429, "TOO_MANY_ATTEMPTS"), f"status {r[0]}")
+
+r = login("lock")
+check("T36", "Fjalëkalimi i saktë refuzohet gjatë bllokimit", "429 TOO_MANY_ATTEMPTS, pa token",
+      is_error(r, 429, "TOO_MANY_ATTEMPTS") and "access_token" not in data_of(r), f"status {r[0]}")
+
+ghost = {"email": f"fantazme_{RUN_ID}@test.com", "password": WRONG}
+ghost_codes = [call("POST", "/auth/login", ghost)[0] for _ in range(MAX_ATTEMPTS)]
+r = call("POST", "/auth/login", ghost)
+check("T37", "Email që nuk ekziston bllokohet njësoj", "401 deri te kufiri, pastaj 429 (pa zbuluar nëse email-i ekziston)",
+      all(code == 401 for code in ghost_codes) and is_error(r, 429, "TOO_MANY_ATTEMPTS"),
+      f"statuset {ghost_codes}, pastaj {r[0]}")
+
+register("reset")
+for _ in range(MAX_ATTEMPTS - 1):
+    login("reset", WRONG)
+first_ok = login("reset")
+for _ in range(MAX_ATTEMPTS - 1):
+    login("reset", WRONG)
+second_ok = login("reset")
+check("T38", "Kyçja e suksesshme e zeron numëruesin e dështimeve", "200 para dhe pas serisë së dytë të gabimeve",
+      first_ok[0] == 200 and second_ok[0] == 200, f"statuset {first_ok[0]}, {second_ok[0]}")
+
 finish()
