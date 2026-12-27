@@ -1,4 +1,4 @@
-// projects.js – lista e projekteve, krijimi dhe fshirja
+// projects.js – lista e projekteve, krijimi, editimi dhe fshirja
 
 requireLogin();
 document.getElementById("logout-btn").addEventListener("click", logout);
@@ -8,6 +8,43 @@ const projectMessage = document.getElementById("project-message");
 const projectsState = document.getElementById("projects-state");
 const projectsList = document.getElementById("projects-list");
 const projectsCount = document.getElementById("projects-count");
+const formTitle = document.getElementById("form-title");
+const formHint = document.getElementById("form-hint");
+const submitButton = document.getElementById("project-submit");
+const cancelButton = document.getElementById("project-cancel");
+
+// Projekti që po editohet (null = forma krijon projekt të ri)
+let editingProject = null;
+
+// Kthen formën në gjendjen "Projekt i ri"
+function resetProjectForm() {
+  editingProject = null;
+  projectForm.reset();
+  formTitle.textContent = "Projekt i ri";
+  formHint.textContent = "Emri mjafton për të nisur. Përshkrimi dhe afati janë opsionale.";
+  submitButton.textContent = "Krijo projektin";
+  cancelButton.hidden = true;
+}
+
+// Mbush formën me të dhënat e projektit dhe e kalon në gjendjen "Ndrysho projektin"
+function startEditProject(project) {
+  editingProject = project;
+  document.getElementById("project-name").value = project.name;
+  document.getElementById("project-description").value = project.description || "";
+  document.getElementById("project-deadline").value = project.deadline ? String(project.deadline).slice(0, 10) : "";
+  formTitle.textContent = "Ndrysho projektin";
+  formHint.textContent = "Po ndryshon projektin \u201c" + project.name + "\u201d. Ruaj për të aplikuar ndryshimet.";
+  submitButton.textContent = "Ruaj ndryshimet";
+  cancelButton.hidden = false;
+  showMessage(projectMessage, "");
+  projectForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("project-name").focus();
+}
+
+cancelButton.addEventListener("click", () => {
+  resetProjectForm();
+  showMessage(projectMessage, "");
+});
 
 // Numri i projekteve nën titull, me njëjës ose shumës
 function showCount(total) {
@@ -55,8 +92,13 @@ function renderProject(project) {
   open.href = "tasks.html?project=" + project.id;
   actions.appendChild(open);
 
-  // Vetëm Owner-i e sheh butonin e fshirjes (backend-i e kontrollon përsëri)
+  // Vetëm Owner-i e sheh butonat "Ndrysho" dhe "Fshij" (backend-i e kontrollon përsëri)
   if (project.my_role === "OWNER") {
+    const edit = el("button", "btn btn-light btn-small", "Ndrysho");
+    edit.type = "button";
+    edit.addEventListener("click", () => startEditProject(project));
+    actions.appendChild(edit);
+
     const remove = el("button", "btn btn-danger btn-small", "Fshij");
     remove.type = "button";
     remove.addEventListener("click", () => deleteProject(project));
@@ -81,6 +123,7 @@ async function deleteProject(project) {
   if (!confirm(`Të fshihet projekti "${project.name}" me të gjitha detyrat e tij?`)) return;
   try {
     await apiRequest("/projects/" + project.id, { method: "DELETE" });
+    if (editingProject && editingProject.id === project.id) resetProjectForm();
     showMessage(projectMessage, "Projekti u fshi.", "success");
     loadProjects();
   } catch (error) {
@@ -101,16 +144,21 @@ projectForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  // Butoni çaktivizohet gjatë kërkesës, që projekti të mos krijohet dy herë
-  const button = projectForm.querySelector("button[type=submit]");
+  // Butoni çaktivizohet gjatë kërkesës, që projekti të mos krijohet ose ruhet dy herë
+  const button = submitButton;
   button.disabled = true;
+  const body = JSON.stringify({ name, description: description || null, deadline: deadline || null });
   try {
-    await apiRequest("/projects", {
-      method: "POST",
-      body: JSON.stringify({ name, description: description || null, deadline: deadline || null }),
-    });
-    projectForm.reset();
-    showMessage(projectMessage, "Projekti u krijua.", "success");
+    if (editingProject) {
+      // Editimi përdor endpoint-in PATCH /api/projects/{id} që ekziston në backend
+      await apiRequest("/projects/" + editingProject.id, { method: "PATCH", body });
+      resetProjectForm();
+      showMessage(projectMessage, "Ndryshimet u ruajtën.", "success");
+    } else {
+      await apiRequest("/projects", { method: "POST", body });
+      projectForm.reset();
+      showMessage(projectMessage, "Projekti u krijua.", "success");
+    }
     loadProjects();
   } catch (error) {
     showMessage(projectMessage, error.message, "error");

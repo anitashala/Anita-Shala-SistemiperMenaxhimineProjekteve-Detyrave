@@ -41,8 +41,8 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </span>
         <div>
-          <h2>Projekt i ri</h2>
-          <p class="muted">Emri mjafton për të nisur. Përshkrimi dhe afati janë opsionale.</p>
+          <h2 id="form-title">Projekt i ri</h2>
+          <p id="form-hint" class="muted">Emri mjafton për të nisur. Përshkrimi dhe afati janë opsionale.</p>
         </div>
       </div>
 
@@ -64,7 +64,8 @@
       </div>
 
       <div class="form-actions">
-        <button type="submit" class="btn">Krijo projektin</button>
+        <button type="submit" id="project-submit" class="btn">Krijo projektin</button>
+        <button type="button" id="project-cancel" class="btn btn-light" hidden>Anulo</button>
       </div>
     </form>
 

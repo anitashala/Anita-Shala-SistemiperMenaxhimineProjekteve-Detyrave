@@ -423,4 +423,33 @@ check("T52", "Owner-i fshin detyrën", "204 dhe detyra nuk ekziston më",
       r[0] == 204 and not perm_task_now(), f"status {r[0]}")
 call("DELETE", f"/projects/{perm_project}", token=owner_token)
 
+# ------------------------------------------------ Editimi i projektit (PATCH)
+r = call("POST", "/projects", {"name": f"Projekt për editim {RUN_ID}", "description": "Përshkrim i vjetër",
+                               "deadline": "2027-06-30"}, owner_token)
+edit_project = data_of(r).get("id")
+call("POST", f"/projects/{edit_project}/members", {"email": email("member")}, owner_token)
+
+r = call("PATCH", f"/projects/{edit_project}",
+         {"name": "Emër i ri", "description": "Përshkrim i ri", "deadline": "2027-07-15"}, owner_token)
+check("T53", "Owner-i ndryshon emrin, përshkrimin dhe afatin e projektit", "200 me vlerat e reja",
+      r[0] == 200 and data_of(r).get("name") == "Emër i ri" and data_of(r).get("description") == "Përshkrim i ri"
+      and str(data_of(r).get("deadline"))[:10] == "2027-07-15", f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{edit_project}", {"name": "Hakim nga anëtari"}, member_token)
+check("T54", "Anëtari (jo Owner) tenton të ndryshojë projektin", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{edit_project}", {"name": "   "}, owner_token)
+check("T55", "Editim projekti me emër bosh", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{edit_project}", {"deadline": None, "description": None}, owner_token)
+check("T56", "Owner-i heq afatin dhe përshkrimin (null)", "200, deadline dhe description bëhen null",
+      r[0] == 200 and data_of(r).get("deadline") is None and data_of(r).get("description") is None, f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{edit_project}", {"name": "Hyrje e jashtme"}, outsider_token)
+check("T57", "Jo-anëtar tenton të ndryshojë projektin", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+call("DELETE", f"/projects/{edit_project}", token=owner_token)
+
 finish()
