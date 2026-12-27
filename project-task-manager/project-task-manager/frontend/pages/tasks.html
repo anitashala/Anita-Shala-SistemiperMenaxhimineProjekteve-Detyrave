@@ -51,8 +51,8 @@
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </span>
             <div>
-              <h2>Detyrë e re</h2>
-              <p class="muted">Vetëm titulli është i detyrueshëm.</p>
+              <h2 id="task-form-title">Detyrë e re</h2>
+              <p id="task-form-hint" class="muted">Vetëm titulli është i detyrueshëm.</p>
             </div>
           </div>
 
@@ -85,7 +85,8 @@
             </div>
           </div>
           <div class="form-actions">
-            <button type="submit" class="btn">Krijo detyrën</button>
+            <button type="submit" id="task-submit" class="btn">Krijo detyrën</button>
+            <button type="button" id="task-cancel" class="btn btn-light" hidden>Anulo</button>
           </div>
         </form>
 

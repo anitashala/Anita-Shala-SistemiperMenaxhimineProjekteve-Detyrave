@@ -452,4 +452,45 @@ check("T57", "Jo-anëtar tenton të ndryshojë projektin", "403 FORBIDDEN",
       is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
 call("DELETE", f"/projects/{edit_project}", token=owner_token)
 
+# ------------------------------------------------ Editimi i detyrës (PATCH nga Owner-i)
+r = call("POST", "/projects", {"name": f"Projekt editim detyre {RUN_ID}"}, owner_token)
+et_project = data_of(r).get("id")
+call("POST", f"/projects/{et_project}/members", {"email": email("member")}, owner_token)
+r = call("POST", "/tasks", {"project_id": et_project, "title": "Titull i vjetër", "description": "Përshkrim i vjetër",
+                            "priority": "LOW", "deadline": "2027-01-10", "assigned_to": member_id}, owner_token)
+et_task = data_of(r).get("id")
+
+r = call("PATCH", f"/tasks/{et_task}",
+         {"title": "Titull i ri", "description": "Përshkrim i ri", "priority": "HIGH",
+          "deadline": "2027-02-20", "assigned_to": owner_id}, owner_token)
+d = data_of(r)
+check("T58", "Owner-i ndryshon titullin, përshkrimin, prioritetin, afatin dhe përgjegjësin",
+      "200 me të pesë vlerat e reja",
+      r[0] == 200 and d.get("title") == "Titull i ri" and d.get("description") == "Përshkrim i ri"
+      and d.get("priority") == "HIGH" and str(d.get("deadline"))[:10] == "2027-02-20"
+      and d.get("assigned_to") == owner_id, f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{et_task}", {"deadline": None, "assigned_to": None, "description": None}, owner_token)
+d = data_of(r)
+check("T59", "Owner-i heq afatin, përgjegjësin dhe përshkrimin", "200, të tria bëhen null",
+      r[0] == 200 and d.get("deadline") is None and d.get("assigned_to") is None and d.get("description") is None,
+      f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{et_task}", {"assigned_to": outsider_id}, owner_token)
+check("T60", "Editim: caktim te dikush që nuk është anëtar", "400 ASSIGNEE_NOT_MEMBER",
+      is_error(r, 400, "ASSIGNEE_NOT_MEMBER"), f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{et_task}", {"title": "   "}, owner_token)
+check("T61", "Editim: titull bosh", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{et_task}", {"title": "x" * 151}, owner_token)
+check("T62", "Editim: titull me 151 karaktere", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{et_task}", {"priority": "URGENT"}, owner_token)
+check("T63", "Editim: prioritet i palejuar", "400 VALIDATION_ERROR",
+      is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
+call("DELETE", f"/projects/{et_project}", token=owner_token)
+
 finish()

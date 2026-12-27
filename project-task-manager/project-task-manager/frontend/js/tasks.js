@@ -1,4 +1,4 @@
-// tasks.js – faqja e një projekti: anëtarët, detyrat dhe komentet
+// tasks.js – faqja e një projekti: anëtarët, detyrat (krijim, editim, fshirje) dhe komentet
 
 requireLogin();
 document.getElementById("logout-btn").addEventListener("click", logout);
@@ -25,6 +25,46 @@ const progressFill = document.getElementById("progress-fill");
 const progressText = document.getElementById("progress-text");
 
 let myRole = null;
+
+const taskFormTitle = document.getElementById("task-form-title");
+const taskFormHint = document.getElementById("task-form-hint");
+const taskSubmit = document.getElementById("task-submit");
+const taskCancel = document.getElementById("task-cancel");
+
+// Detyra që po editohet (null = forma krijon detyrë të re)
+let editingTask = null;
+
+// Kthen formën në gjendjen "Detyrë e re"
+function resetTaskForm() {
+  editingTask = null;
+  taskForm.reset();
+  taskFormTitle.textContent = "Detyrë e re";
+  taskFormHint.textContent = "Vetëm titulli është i detyrueshëm.";
+  taskSubmit.textContent = "Krijo detyrën";
+  taskCancel.hidden = true;
+}
+
+// Mbush formën me të dhënat e detyrës dhe e kalon në gjendjen "Ndrysho detyrën"
+function startEditTask(task) {
+  editingTask = task;
+  document.getElementById("task-title").value = task.title;
+  document.getElementById("task-description").value = task.description || "";
+  document.getElementById("task-priority").value = task.priority;
+  document.getElementById("task-deadline").value = task.deadline ? String(task.deadline).slice(0, 10) : "";
+  assigneeSelect.value = task.assigned_to ? String(task.assigned_to) : "";
+  taskFormTitle.textContent = "Ndrysho detyrën";
+  taskFormHint.textContent = "Po ndryshon detyrën \u201c" + task.title + "\u201d. Statusi ndryshohet nga lista e detyrave.";
+  taskSubmit.textContent = "Ruaj ndryshimet";
+  taskCancel.hidden = false;
+  showMessage(taskMessage, "");
+  taskForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("task-title").focus();
+}
+
+taskCancel.addEventListener("click", () => {
+  resetTaskForm();
+  showMessage(taskMessage, "");
+});
 
 // ---------- Ndihmëse për pamjen ----------
 // Inicialet e emrit, p.sh. "Anita Shala" -> "AS"
@@ -237,6 +277,12 @@ function renderTask(task) {
   const actions = el("div", "task-actions");
   actions.appendChild(toggle);
   if (task.can_manage) {
+    // Vetëm Owner-i ndryshon detajet e detyrës dhe e fshin atë (backend-i e kontrollon përsëri)
+    const edit = el("button", "btn btn-light btn-small", "Ndrysho");
+    edit.type = "button";
+    edit.addEventListener("click", () => startEditTask(task));
+    actions.appendChild(edit);
+
     const remove = el("button", "btn btn-danger btn-small", "Fshij");
     remove.type = "button";
     remove.addEventListener("click", () => deleteTask(task));
@@ -263,6 +309,7 @@ async function deleteTask(task) {
   if (!confirm(`Të fshihet detyra "${task.title}"?`)) return;
   try {
     await apiRequest("/tasks/" + task.id, { method: "DELETE" });
+    if (editingTask && editingTask.id === task.id) resetTaskForm();
     showMessage(taskMessage, "Detyra u fshi.", "success");
   } catch (error) {
     showMessage(taskMessage, error.message, "error");
@@ -290,22 +337,29 @@ taskForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  const button = taskForm.querySelector("button[type=submit]");
+  const button = taskSubmit;
   button.disabled = true;
+  const fields = {
+    title,
+    description: description || null,
+    priority,
+    deadline: deadline || null,
+    assigned_to: assignee ? Number(assignee) : null,
+  };
   try {
-    await apiRequest("/tasks", {
-      method: "POST",
-      body: JSON.stringify({
-        project_id: Number(projectId),
-        title,
-        description: description || null,
-        priority,
-        deadline: deadline || null,
-        assigned_to: assignee ? Number(assignee) : null,
-      }),
-    });
-    taskForm.reset();
-    showMessage(taskMessage, "Detyra u krijua.", "success");
+    if (editingTask) {
+      // Editimi përdor PATCH /api/tasks/{id}; statusi nuk dërgohet këtu (ka kontrollin e vet në listë)
+      await apiRequest("/tasks/" + editingTask.id, { method: "PATCH", body: JSON.stringify(fields) });
+      resetTaskForm();
+      showMessage(taskMessage, "Ndryshimet u ruajtën.", "success");
+    } else {
+      await apiRequest("/tasks", {
+        method: "POST",
+        body: JSON.stringify({ project_id: Number(projectId), ...fields }),
+      });
+      taskForm.reset();
+      showMessage(taskMessage, "Detyra u krijua.", "success");
+    }
     loadTasks();
   } catch (error) {
     showMessage(taskMessage, error.message, "error");
