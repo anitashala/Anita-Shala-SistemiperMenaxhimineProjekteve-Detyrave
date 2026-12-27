@@ -2,8 +2,9 @@
 // plus disa funksione ndihmëse të përbashkëta për të gjitha faqet.
 
 const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+// Lokalisht përdorim të njëjtin host si faqja (localhost ose 127.0.0.1), që cookie-ja e sesionit të dërgohet
 const API_URL = isLocal
-  ? "http://localhost:8000/api"
+  ? `http://${window.location.hostname}:8000/api`
   : "https://taskmanager-l5ms.onrender.com/api";
   
 
@@ -21,20 +22,19 @@ const PRIORITY_LABELS = {
 
 // ---------- Thirrja kryesore drejt API-së ----------
 async function apiRequest(path, options = {}) {
-  const token = localStorage.getItem("token");
+  // Token-i ruhet në cookie HttpOnly që e vendos serveri; JavaScript nuk e shikon kurrë.
+  // credentials: "include" e bën shfletuesin ta dërgojë cookie-n me çdo kërkesë.
   const headers = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = "Bearer " + token;
 
   let response;
   try {
-    response = await fetch(API_URL + path, { ...options, headers });
+    response = await fetch(API_URL + path, { ...options, headers, credentials: "include" });
   } catch (error) {
     throw new Error("Nuk u lidh me serverin. Kontrollo që backend-i është i ndezur.");
   }
 
   // Token i skaduar ose i pavlefshëm: kthehu te login (jo për /auth/, që mesazhi të shfaqet te forma)
   if (response.status === 401 && !path.startsWith("/auth/")) {
-    localStorage.removeItem("token");
     window.location.href = "login.html";
     return;
   }
@@ -47,12 +47,33 @@ async function apiRequest(path, options = {}) {
 }
 
 // ---------- Sesioni ----------
-function requireLogin() {
-  if (!localStorage.getItem("token")) window.location.href = "login.html";
+// Pyet serverin nëse cookie-ja e sesionit është ende e vlefshme (true/false)
+async function hasValidSession() {
+  try {
+    const response = await fetch(API_URL + "/auth/me", { credentials: "include" });
+    return response.ok;
+  } catch (error) {
+    return false;
+  }
 }
 
-function logout() {
-  localStorage.removeItem("token");
+// Faqja fshihet derisa serveri ta konfirmojë sesionin, që pa kyçje të mos shfaqet përmbajtja e saj
+async function requireLogin() {
+  document.documentElement.style.visibility = "hidden";
+  if (await hasValidSession()) {
+    document.documentElement.style.visibility = "";
+  } else {
+    window.location.replace("login.html");
+  }
+}
+
+// Çkyçja: serveri revokon token-in dhe e fshin cookie-n, pastaj kthehemi te login
+async function logout() {
+  try {
+    await fetch(API_URL + "/auth/logout", { method: "POST", credentials: "include" });
+  } catch (error) {
+    // edhe nëse serveri nuk përgjigjet, e çojmë përdoruesin te faqja e kyçjes
+  }
   window.location.href = "login.html";
 }
 

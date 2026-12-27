@@ -18,6 +18,7 @@ app = FastAPI(title="Sistem për Menaxhimin e Projekteve dhe Detyrave")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
+    allow_credentials=True,  # që shfletuesi të dërgojë cookie-n HttpOnly
     allow_methods=["*"],
     allow_headers=["*"],
 )

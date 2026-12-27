@@ -75,3 +75,10 @@ CREATE TABLE login_attempts (
   attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_login_attempts_email_time (email, attempted_at)
 );
+
+-- Token-at e revokuara pas çkyçjes (logout). Rreshtat që kanë skaduar fshihen automatikisht.
+CREATE TABLE revoked_tokens (
+  jti VARCHAR(64) PRIMARY KEY,
+  expires_at DATETIME NOT NULL,
+  INDEX idx_revoked_tokens_expires (expires_at)
+);

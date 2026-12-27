@@ -1,8 +1,9 @@
 // login.js – kyçja dhe regjistrimi
 
-if (localStorage.getItem("token")) {
-  window.location.href = "projects.html";
-}
+// Nëse sesioni është ende i vlefshëm, nuk ka pse shfaqet forma e kyçjes
+hasValidSession().then((valid) => {
+  if (valid) window.location.href = "projects.html";
+});
 
 const loginForm = document.getElementById("login-form");
 const registerForm = document.getElementById("register-form");
@@ -25,11 +26,11 @@ tabLogin.addEventListener("click", () => showTab("login"));
 tabRegister.addEventListener("click", () => showTab("register"));
 
 async function loginAndRedirect(email, password) {
-  const data = await apiRequest("/auth/login", {
+  // Serveri e vendos vetë cookie-n HttpOnly; këtu nuk ruajmë asgjë
+  await apiRequest("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
-  localStorage.setItem("token", data.access_token);
   window.location.href = "projects.html";
 }
 

@@ -7,11 +7,12 @@
 </head>
 <body>
   <p>Duke hapur aplikacionin…</p>
+  <script src="js/api.js"></script>
   <script>
-    // Faqja hyrëse: ridrejton sipas token-it
-    window.location.href = localStorage.getItem("token")
-      ? "pages/projects.html"
-      : "pages/login.html";
+    // Faqja hyrëse: ridrejton sipas sesionit (cookie HttpOnly e verifikuar nga serveri)
+    hasValidSession().then((valid) => {
+      window.location.href = valid ? "pages/projects.html" : "pages/login.html";
+    });
   </script>
 </body>
 </html>

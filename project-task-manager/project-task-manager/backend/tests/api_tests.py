@@ -316,4 +316,56 @@ second_ok = login("reset")
 check("T38", "Kyçja e suksesshme e zeron numëruesin e dështimeve", "200 para dhe pas serisë së dytë të gabimeve",
       first_ok[0] == 200 and second_ok[0] == 200, f"statuset {first_ok[0]}, {second_ok[0]}")
 
+# ------------------------------------------------ Sesioni: cookie HttpOnly dhe revokimi i token-it
+def raw_call(method, path, body=None, cookie=None):
+    """Si call(), por kthen edhe header-at e përgjigjes: (status, header-at, JSON)."""
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(BASE + path, data=data, method=method)
+    request.add_header("Content-Type", "application/json")
+    if cookie:
+        request.add_header("Cookie", cookie)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            raw = response.read().decode("utf-8")
+            return response.status, response.headers, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode("utf-8")
+        try:
+            return error.code, error.headers, json.loads(raw)
+        except ValueError:
+            return error.code, error.headers, None
+
+
+register("sess")
+status, headers, body = raw_call("POST", "/auth/login", {"email": email("sess"), "password": PASSWORD})
+set_cookie = headers.get("Set-Cookie", "") if headers else ""
+check("T39", "Login vendos cookie HttpOnly me token-in", "200 dhe Set-Cookie: access_token=...; HttpOnly",
+      status == 200 and "access_token=" in set_cookie and "httponly" in set_cookie.lower(),
+      f"status {status}, Set-Cookie: {set_cookie[:60]}")
+
+session_cookie = set_cookie.split(";")[0] if set_cookie else ""
+status, _, body = raw_call("GET", "/auth/me", cookie=session_cookie)
+check("T40", "Kërkesa me cookie (pa header Authorization) pranohet", "200 dhe kthehet përdoruesi i kyçur",
+      status == 200 and (body or {}).get("email") == email("sess"), f"status {status}")
+
+status, _, _ = raw_call("GET", "/auth/me")
+check("T41", "Kërkesa pa cookie dhe pa token refuzohet", "401 NOT_AUTHENTICATED", status == 401, f"status {status}")
+
+# Dy kyçje të ndara japin dy token-a të ndryshëm; çkyçja e njërit nuk duhet të prekë tjetrin
+token_a = data_of(login("sess")).get("access_token")
+token_b = data_of(login("sess")).get("access_token")
+status, headers, _ = raw_call("POST", "/auth/logout", cookie="access_token=" + token_a)
+cleared = headers.get("Set-Cookie", "") if headers else ""
+check("T42", "Çkyçja kthen 204 dhe fshin cookie-n", "204 dhe Set-Cookie që e skadon access_token",
+      status == 204 and "access_token=" in cleared and ("max-age=0" in cleared.lower() or "1970" in cleared),
+      f"status {status}, Set-Cookie: {cleared[:80]}")
+
+r = call("GET", "/projects", token=token_a)
+check("T43", "Token-i i revokuar refuzohet pas çkyçjes", "401 NOT_AUTHENTICATED (edhe pse JWT-ja s'ka skaduar)",
+      is_error(r, 401, "NOT_AUTHENTICATED"), f"status {r[0]}")
+
+r = call("GET", "/projects", token=token_b)
+check("T44", "Çkyçja revokon vetëm token-in e vet", "token-i tjetër i të njëjtit përdorues vazhdon të punojë (200)",
+      r[0] == 200, f"status {r[0]}")
+
 finish()
