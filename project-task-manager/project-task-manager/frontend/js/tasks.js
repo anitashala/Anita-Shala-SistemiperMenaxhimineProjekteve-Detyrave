@@ -205,7 +205,7 @@ function renderTask(task) {
 
   const controls = el("div", "task-controls");
 
-  if (task.can_edit) {
+  if (task.can_change_status) {
     const select = el("select");
     select.setAttribute("aria-label", "Statusi i detyrës");
     Object.keys(STATUS_LABELS).forEach((status) => {
@@ -217,7 +217,7 @@ function renderTask(task) {
     select.addEventListener("change", () => changeStatus(task, select.value));
     controls.appendChild(select);
   } else {
-    // Pa të drejtë ndryshimi shfaqet vetëm statusi si tekst, pa dropdown dhe pa "Fshij"
+    // Pa të drejtë për statusin shfaqet vetëm teksti; "Fshij" shfaqet vetëm për Owner-in (can_manage)
     const status = el("span", "status-pill", STATUS_LABELS[task.status]);
     status.dataset.status = task.status;
     controls.appendChild(status);
@@ -236,7 +236,7 @@ function renderTask(task) {
 
   const actions = el("div", "task-actions");
   actions.appendChild(toggle);
-  if (task.can_edit) {
+  if (task.can_manage) {
     const remove = el("button", "btn btn-danger btn-small", "Fshij");
     remove.type = "button";
     remove.addEventListener("click", () => deleteTask(task));

@@ -368,4 +368,59 @@ r = call("GET", "/projects", token=token_b)
 check("T44", "Çkyçja revokon vetëm token-in e vet", "token-i tjetër i të njëjtit përdorues vazhdon të punojë (200)",
       r[0] == 200, f"status {r[0]}")
 
+# ------------------------------------------------ Lejet e detyrave: statusi kundrejt administrimit
+r = call("POST", "/projects", {"name": f"Projekt lejesh {RUN_ID}"}, owner_token)
+perm_project = data_of(r).get("id")
+call("POST", f"/projects/{perm_project}/members", {"email": email("member")}, owner_token)
+r = call("POST", "/tasks", {"project_id": perm_project, "title": "Detyrë origjinale",
+                            "assigned_to": member_id, "priority": "LOW"}, owner_token)
+perm_task = data_of(r).get("id")
+
+
+def perm_task_now():
+    listed = call("GET", f"/projects/{perm_project}/tasks", token=owner_token)[1] or []
+    return next((t for t in listed if t["id"] == perm_task), {})
+
+
+r = call("PATCH", f"/tasks/{perm_task}", {"status": "IN_PROGRESS"}, member_token)
+check("T45", "Përgjegjësi (jo Owner) ndryshon vetëm statusin", "200 me status IN_PROGRESS",
+      r[0] == 200 and data_of(r).get("status") == "IN_PROGRESS", f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{perm_task}", {"title": "Titull i ndryshuar nga përgjegjësi"}, member_token)
+check("T46", "Përgjegjësi tenton të ndryshojë titullin", "403 FORBIDDEN dhe titulli mbetet i pandryshuar",
+      is_error(r, 403, "FORBIDDEN") and perm_task_now().get("title") == "Detyrë origjinale", f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{perm_task}", {"assigned_to": owner_id}, member_token)
+check("T47", "Përgjegjësi tenton t'ia caktojë detyrën dikujt tjetër", "403 FORBIDDEN dhe përgjegjësi mbetet i njëjti",
+      is_error(r, 403, "FORBIDDEN") and perm_task_now().get("assigned_to") == member_id, f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{perm_task}", {"status": "DONE", "priority": "HIGH"}, member_token)
+now = perm_task_now()
+check("T48", "Përgjegjësi përzien statusin me fushë administrative", "403 FORBIDDEN dhe asgjë nuk ndryshon",
+      is_error(r, 403, "FORBIDDEN") and now.get("status") == "IN_PROGRESS" and now.get("priority") == "LOW",
+      f"status {r[0]}")
+
+r = call("DELETE", f"/tasks/{perm_task}", token=member_token)
+check("T49", "Përgjegjësi tenton ta fshijë detyrën", "403 FORBIDDEN dhe detyra mbetet",
+      is_error(r, 403, "FORBIDDEN") and bool(perm_task_now()), f"status {r[0]}")
+
+as_member = next((t for t in call("GET", f"/projects/{perm_project}/tasks", token=member_token)[1] or []
+                  if t["id"] == perm_task), {})
+as_owner = perm_task_now()
+check("T50", "API-ja raporton lejet: përgjegjësi vetëm statusin, Owner-i gjithçka",
+      "member: can_change_status=true, can_manage=false; owner: të dyja true",
+      as_member.get("can_change_status") is True and as_member.get("can_manage") is False
+      and as_owner.get("can_change_status") is True and as_owner.get("can_manage") is True)
+
+r = call("PATCH", f"/tasks/{perm_task}",
+         {"title": "Titull nga Owner-i", "priority": "HIGH", "assigned_to": owner_id}, owner_token)
+check("T51", "Owner-i ndryshon titullin, prioritetin dhe përgjegjësin", "200 me vlerat e reja",
+      r[0] == 200 and data_of(r).get("title") == "Titull nga Owner-i"
+      and data_of(r).get("priority") == "HIGH" and data_of(r).get("assigned_to") == owner_id, f"status {r[0]}")
+
+r = call("DELETE", f"/tasks/{perm_task}", token=owner_token)
+check("T52", "Owner-i fshin detyrën", "204 dhe detyra nuk ekziston më",
+      r[0] == 204 and not perm_task_now(), f"status {r[0]}")
+call("DELETE", f"/projects/{perm_project}", token=owner_token)
+
 finish()
