@@ -50,6 +50,11 @@ CREATE TABLE tasks (
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
   FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL,
   FOREIGN KEY (created_by) REFERENCES users(id),
+  -- Integriteti: përgjegjësi i detyrës duhet të jetë ANËTAR i po atij projekti (jo vetëm përdorues i regjistruar).
+  -- Kur assigned_to është NULL (detyrë e pacaktuar) kufizimi nuk zbatohet. Heqja e një anëtari që ka detyra
+  -- refuzohet nga databaza; aplikacioni i bën më parë detyrat e tij të pacaktuara (shih remove_member).
+  CONSTRAINT fk_tasks_assignee_member FOREIGN KEY (project_id, assigned_to)
+    REFERENCES project_members (project_id, user_id),
   CONSTRAINT chk_task_status CHECK (status IN ('TODO', 'IN_PROGRESS', 'DONE')),
   CONSTRAINT chk_task_priority CHECK (priority IN ('LOW', 'MEDIUM', 'HIGH'))
 );

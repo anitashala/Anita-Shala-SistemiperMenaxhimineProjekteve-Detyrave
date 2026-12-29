@@ -81,7 +81,14 @@ def update_project(db, user, project_id, data):
 def delete_project(db, user, project_id):
     get_project_or_404(db, project_id)
     require_owner(db, project_id, user["id"])
-    execute(db, "DELETE FROM projects WHERE id = %s", (project_id,))
+    try:
+        # Detyrat fshihen së pari: databaza nuk lejon fshirjen e anëtarëve që kanë ende detyra të caktuara
+        execute(db, "DELETE FROM tasks WHERE project_id = %s", (project_id,), commit=False)
+        execute(db, "DELETE FROM projects WHERE id = %s", (project_id,), commit=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def list_members(db, user, project_id):

@@ -605,4 +605,28 @@ check("T86", "Jo-anëtar nuk i filtron detyrat e projektit", "403 FORBIDDEN",
       is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
 call("DELETE", f"/projects/{fp}", token=owner_token)
 
+# ------------------------------------------------ Integriteti: përgjegjësi është anëtar i projektit
+r = call("POST", "/projects", {"name": f"Projekt integriteti {RUN_ID}"}, owner_token)
+ip = data_of(r).get("id")
+call("POST", f"/projects/{ip}/members", {"email": email("member")}, owner_token)
+r = call("POST", "/tasks", {"project_id": ip, "title": "Për anëtarin", "assigned_to": member_id}, owner_token)
+it = data_of(r).get("id")
+
+r = call("DELETE", f"/projects/{ip}/members/{member_id}", token=owner_token)
+task_after = next((t for t in call("GET", f"/projects/{ip}/tasks", token=owner_token)[1] or [] if t["id"] == it), {})
+check("T87", "Heqja e anëtarit nuk lë detyra të caktuara te ai (kufizimi i databazës nuk bllokohet)",
+      "204 dhe detyra mbetet, por e pacaktuar", r[0] == 204 and bool(task_after) and task_after.get("assigned_to") is None,
+      f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{it}", {"assigned_to": member_id}, owner_token)
+check("T88", "Pas heqjes, detyra nuk mund t'i caktohet më ish-anëtarit", "400 ASSIGNEE_NOT_MEMBER",
+      is_error(r, 400, "ASSIGNEE_NOT_MEMBER"), f"status {r[0]}")
+
+call("POST", f"/projects/{ip}/members", {"email": email("member")}, owner_token)
+call("PATCH", f"/tasks/{it}", {"assigned_to": member_id}, owner_token)
+r = call("DELETE", f"/projects/{ip}", token=owner_token)
+gone = call("GET", f"/projects/{ip}/tasks", token=owner_token)
+check("T89", "Fshirja e projektit me detyra të caktuara punon (detyrat fshihen para anëtarëve)",
+      "204 dhe projekti nuk ekziston më", r[0] == 204 and gone[0] == 404, f"status {r[0]}, pas fshirjes {gone[0]}")
+
 finish()
