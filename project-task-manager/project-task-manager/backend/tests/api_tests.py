@@ -682,4 +682,63 @@ check("T95", "Pasi detyra përfundon ose afati zhvendoset, ajo del nga lista e v
       overdue_for(owner_token) == [], f"{overdue_for(owner_token)}")
 call("DELETE", f"/projects/{op}", token=owner_token)
 
+# ------------------------------------------------ Njoftimet
+from datetime import date, timedelta  # noqa: E402
+
+r = call("POST", "/projects", {"name": f"Projekt njoftimesh {RUN_ID}"}, owner_token)
+np_id = data_of(r).get("id")
+call("POST", f"/projects/{np_id}/members", {"email": email("member")}, owner_token)
+
+
+def notes(token, task_id, kind=None):
+    items = data_of(call("GET", "/notifications", token=token)).get("items") or []
+    return [n for n in items if n["task_id"] == task_id and (kind is None or n["type"] == kind)]
+
+
+nt = data_of(call("POST", "/tasks", {"project_id": np_id, "title": "Detyrë me njoftim",
+                                     "assigned_to": member_id}, owner_token)).get("id")
+found = notes(member_token, nt, "ASSIGNED")
+check("T96", "Caktimi i detyrës njofton përgjegjësin", "një njoftim ASSIGNED, i palexuar, me project_id",
+      len(found) == 1 and found[0]["is_read"] is False and found[0]["project_id"] == np_id, f"{found}")
+check("T97", "Ai që cakton detyrën nuk njoftohet", "asnjë njoftim për Owner-in",
+      notes(owner_token, nt) == [], "")
+
+call("POST", f"/tasks/{nt}/comments", {"content": "Koment nga Owner-i"}, owner_token)
+check("T98", "Komenti i ri njofton përgjegjësin, jo autorin", "COMMENT për anëtarin, asgjë për Owner-in",
+      len(notes(member_token, nt, "COMMENT")) == 1 and notes(owner_token, nt) == [], "")
+call("POST", f"/tasks/{nt}/comments", {"content": "Përgjigje nga anëtari"}, member_token)
+check("T99", "Komenti i përgjegjësit njofton krijuesin e detyrës", "COMMENT për Owner-in",
+      len(notes(owner_token, nt, "COMMENT")) == 1, "")
+
+soon = (date.today() + timedelta(days=1)).isoformat()
+dt = data_of(call("POST", "/tasks", {"project_id": np_id, "title": "Afat i afërt", "deadline": soon,
+                                     "assigned_to": member_id}, owner_token)).get("id")
+far = data_of(call("POST", "/tasks", {"project_id": np_id, "title": "Afat i largët", "deadline": "2099-01-01",
+                                      "assigned_to": member_id}, owner_token)).get("id")
+first_read = notes(member_token, dt, "DEADLINE")
+second_read = notes(member_token, dt, "DEADLINE")
+check("T100", "Afati i afërt njofton përgjegjësin vetëm një herë", "1 njoftim DEADLINE edhe pas dy leximeve",
+      len(first_read) == 1 and len(second_read) == 1, f"{len(first_read)}, {len(second_read)}")
+check("T101", "Afati i largët nuk njofton", "asnjë njoftim DEADLINE", notes(member_token, far, "DEADLINE") == [], "")
+
+target = found[0]["id"] if found else 0
+r = call("POST", f"/notifications/{target}/read", token=owner_token)
+check("T102", "Njoftimi i dikujt tjetër nuk mund të shënohet", "404 NOTIFICATION_NOT_FOUND",
+      is_error(r, 404, "NOTIFICATION_NOT_FOUND"), f"status {r[0]}")
+r = call("POST", f"/notifications/{target}/read", token=member_token)
+check("T103", "Përdoruesi shënon njoftimin e vet si të lexuar", "204 dhe is_read=true",
+      r[0] == 204 and notes(member_token, nt, "ASSIGNED")[0]["is_read"] is True, f"status {r[0]}")
+r = call("POST", "/notifications/read-all", token=member_token)
+unread = data_of(call("GET", "/notifications", token=member_token)).get("unread_count")
+check("T104", "Shëno të gjitha si të lexuara", "204 dhe unread_count=0", r[0] == 204 and unread == 0,
+      f"status {r[0]}, të palexuara {unread}")
+
+r = call("GET", "/notifications")
+check("T105", "Njoftimet pa kyçje", "401 NOT_AUTHENTICATED", is_error(r, 401, "NOT_AUTHENTICATED"), f"status {r[0]}")
+
+call("DELETE", f"/projects/{np_id}/members/{member_id}", token=owner_token)
+check("T106", "Pas heqjes nga projekti, njoftimet e tij nuk shfaqen", "asnjë njoftim për detyrat e projektit",
+      notes(member_token, nt) == [] and notes(member_token, dt) == [], "")
+call("DELETE", f"/projects/{np_id}", token=owner_token)
+
 finish()

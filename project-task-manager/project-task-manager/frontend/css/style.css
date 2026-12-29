@@ -883,3 +883,31 @@ textarea { min-height: 72px; resize: vertical; }
   .tabs::before, .tab, .btn, .btn::after, input, select, textarea { transition: none; }
   .auth-box .btn:disabled::before { animation-duration: 1.6s; }
 }
+/* Njoftimet: zilja në shiritin e sipërm dhe lista që hapet poshtë saj */
+.notif { position: relative; margin-left: 10px; }
+.topbar .notif .btn { margin-left: 0; }
+.notif-badge {
+  display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 5px;
+  border-radius: 999px; background: #d9544d; color: #fff; font-size: 0.75rem; font-weight: 700;
+}
+.notif-panel {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 50;
+  width: min(360px, 90vw); max-height: 70vh; overflow-y: auto;
+  background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(43, 10, 48, 0.25);
+}
+.notif-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.topbar .notif-head .btn-light { background: #fff; color: var(--brand); border-color: var(--line); font-size: 0.75rem; }
+.notif-list { list-style: none; margin: 0; padding: 0; }
+.notif-item {
+  display: block; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line);
+  background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.notif-item:hover { background: #faf2fb; }
+.notif-item small { display: block; color: var(--muted); }
+.notif-unread { background: #f7e9f8; font-weight: 600; }
+.notif-empty { padding: 16px 14px; color: var(--muted); }
+@media (max-width: 600px) {
+  .notif { position: static; }
+  .notif-panel { left: 5vw; right: 5vw; width: auto; top: 110px; position: fixed; }
+}
