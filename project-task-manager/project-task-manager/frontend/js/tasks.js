@@ -4,6 +4,8 @@ requireLogin();
 document.getElementById("logout-btn").addEventListener("click", logout);
 
 const projectId = new URLSearchParams(window.location.search).get("project");
+// ?task=ID: detyra që duhet hapur direkt (vjen nga Dashboard); përdoret vetëm herën e parë
+let pendingTaskId = new URLSearchParams(window.location.search).get("task");
 if (!projectId) {
   window.location.href = "projects.html";
 }
@@ -280,6 +282,7 @@ async function loadTasks() {
     }
     setState(tasksState, "none");
     tasks.forEach((task) => tasksList.appendChild(renderTask(task)));
+    focusRequestedTask();
   } catch (error) {
     tasksCount.textContent = "";
     progressBox.hidden = true;
@@ -287,8 +290,24 @@ async function loadTasks() {
   }
 }
 
+// Rrëshqet te detyra e kërkuar me ?task=ID dhe e thekson; nëse nuk ekziston, e njofton përdoruesin
+function focusRequestedTask() {
+  if (!pendingTaskId) return;
+  const card = document.getElementById("task-" + pendingTaskId);
+  pendingTaskId = null;
+  if (!card) {
+    showMessage(taskMessage, "Detyra e kërkuar nuk u gjet. Mund të jetë fshirë ose të mos i përkasë këtij projekti.", "error");
+    return;
+  }
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.add("task-highlight");
+  card.setAttribute("tabindex", "-1");
+  card.focus({ preventScroll: true });
+}
+
 function renderTask(task) {
   const card = el("article", "task");
+  card.id = "task-" + task.id;
   card.dataset.status = task.status;
 
   const head = el("div", "task-head");

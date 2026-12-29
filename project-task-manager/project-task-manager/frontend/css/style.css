@@ -555,6 +555,18 @@ textarea { min-height: 72px; resize: vertical; }
 .dash-grid h2 { margin-bottom: 10px; }
 .dash-grid .list { margin-bottom: 4px; }
 
+/* Detyrat e vonuara (Dashboard) dhe thekja e detyrës së hapur nga një lidhje e drejtpërdrejtë */
+.overdue-panel { margin-bottom: 18px; border-left: 4px solid #d9544d; }
+.overdue-panel.overdue-empty { border-left-color: var(--done); }
+.overdue-panel .section-head { margin-top: 0; }
+.task-row-overdue .task-link { color: #8a1d14; }
+.task-highlight { animation: task-flash 2.4s ease-out 1; box-shadow: 0 0 0 3px var(--brand); }
+@keyframes task-flash {
+  0%, 60% { box-shadow: 0 0 0 4px var(--brand); background: #f7e9f8; }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .task-highlight { animation: none; } }
+
 .task-row {
   position: relative;
   display: grid;

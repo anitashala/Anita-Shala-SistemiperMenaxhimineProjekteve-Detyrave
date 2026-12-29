@@ -629,4 +629,57 @@ gone = call("GET", f"/projects/{ip}/tasks", token=owner_token)
 check("T89", "Fshirja e projektit me detyra të caktuara punon (detyrat fshihen para anëtarëve)",
       "204 dhe projekti nuk ekziston më", r[0] == 204 and gone[0] == 404, f"status {r[0]}, pas fshirjes {gone[0]}")
 
+# ------------------------------------------------ Dashboard: detyrat e vonuara
+r = call("POST", "/projects", {"name": f"Projekt vonesash {RUN_ID}"}, owner_token)
+op = data_of(r).get("id")
+call("POST", f"/projects/{op}/members", {"email": email("member")}, owner_token)
+
+
+def mk_task(title, deadline, assignee=None):
+    return data_of(call("POST", "/tasks", {"project_id": op, "title": title, "deadline": deadline,
+                                           "assigned_to": assignee}, owner_token)).get("id")
+
+
+late_old = mk_task("Vonuar shumë", "2020-01-01", member_id)
+late_new = mk_task("Vonuar pak", "2020-06-01")
+done_late = mk_task("Vonuar por e kryer", "2020-03-01")
+call("PATCH", f"/tasks/{done_late}", {"status": "DONE"}, owner_token)
+future = mk_task("Në të ardhmen", "2099-01-01")
+no_deadline = mk_task("Pa afat", None)
+
+
+def overdue_for(token):
+    r = call("GET", "/dashboard", token=token)
+    return [t for t in (data_of(r).get("overdue") or []) if t["project_id"] == op] if r[0] == 200 else None
+
+
+ov = overdue_for(owner_token)
+check("T90", "Dashboard: detyrat e vonuara përfshijnë vetëm ato jo të përfunduara me afat të kaluar",
+      "dy detyrat e vonuara; jo e kryera, jo e ardhmja, jo pa afat",
+      ov is not None and {t["id"] for t in ov} == {late_old, late_new}, f"{[t['title'] for t in (ov or [])]}")
+
+check("T91", "Detyrat e vonuara renditen nga më e vonuara", "'Vonuar shumë' para 'Vonuar pak'",
+      ov is not None and [t["id"] for t in ov] == [late_old, late_new], "")
+
+first = (ov or [{}])[0]
+check("T92", "Çdo detyrë e vonuar ka të dhënat që i duhen faqes",
+      "project_id, project_name, title, deadline, days_overdue > 0, assigned_to_name, is_mine",
+      first.get("project_name") == f"Projekt vonesash {RUN_ID}" and first.get("title") == "Vonuar shumë"
+      and str(first.get("deadline"))[:10] == "2020-01-01" and (first.get("days_overdue") or 0) > 365
+      and first.get("assigned_to_name") and first.get("is_mine") is False, f"{first}")
+
+as_member = overdue_for(member_token)
+mine = next((t for t in (as_member or []) if t["id"] == late_old), {})
+check("T93", "Anëtari i sheh detyrat e vonuara të projektit dhe e shënon të vetën", "2 detyra; 'Vonuar shumë' me is_mine=true",
+      as_member is not None and len(as_member) == 2 and mine.get("is_mine") is True, f"{len(as_member or [])}")
+
+check("T94", "Jo-anëtari nuk i sheh detyrat e vonuara të projektit", "asnjë nga detyrat e këtij projekti",
+      overdue_for(outsider_token) == [], f"{overdue_for(outsider_token)}")
+
+call("PATCH", f"/tasks/{late_new}", {"status": "DONE"}, owner_token)
+call("PATCH", f"/tasks/{late_old}", {"deadline": "2099-12-31"}, owner_token)
+check("T95", "Pasi detyra përfundon ose afati zhvendoset, ajo del nga lista e vonuarave", "lista bëhet bosh",
+      overdue_for(owner_token) == [], f"{overdue_for(owner_token)}")
+call("DELETE", f"/projects/{op}", token=owner_token)
+
 finish()
