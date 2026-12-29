@@ -1,5 +1,6 @@
 from app.db.database import execute, fetch_all, fetch_one
 from app.errors import AppError
+from app.services import notification_service
 from app.services.common import (
     build_update,
     get_membership,
@@ -168,6 +169,7 @@ def create_task(db, user, data):
             data.deadline,
         ),
     )
+    notification_service.notify_assigned(db, task_id, data.assigned_to, user)
     return _task_view(db, task_id, user["id"])
 
 
@@ -190,6 +192,9 @@ def update_task(db, user, task_id, data):
 
     sets = ", ".join(f"{column} = %s" for column in fields)
     execute(db, f"UPDATE tasks SET {sets} WHERE id = %s", (*fields.values(), task_id))
+    # Njoftim vetëm kur përgjegjësi ndryshon vërtet
+    if fields.get("assigned_to") not in (None, task["assigned_to"]):
+        notification_service.notify_assigned(db, task_id, fields["assigned_to"], user)
     return _task_view(db, task_id, user["id"])
 
 

@@ -1,5 +1,6 @@
 from app.db.database import execute, fetch_all, fetch_one
 from app.errors import AppError
+from app.services import notification_service
 from app.services.common import require_member
 
 
@@ -32,6 +33,7 @@ def add_comment(db, user, task_id, data):
         "INSERT INTO comments (task_id, author_id, content) VALUES (%s, %s, %s)",
         (task_id, user["id"], data.content),
     )
+    notification_service.notify_comment(db, task_id, user)
     return fetch_one(
         db,
         """SELECT c.id, c.task_id, c.author_id, u.full_name AS author_name, c.content, c.created_at

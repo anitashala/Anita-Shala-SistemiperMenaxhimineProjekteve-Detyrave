@@ -10,7 +10,7 @@ from app.errors import (
     http_error_handler,
     validation_error_handler,
 )
-from app.routes import auth, comments, dashboard, projects, tasks
+from app.routes import auth, comments, dashboard, notifications, projects, tasks
 
 app = FastAPI(title="Sistem për Menaxhimin e Projekteve dhe Detyrave")
 
@@ -32,6 +32,7 @@ app.include_router(projects.router)
 app.include_router(tasks.router)
 app.include_router(comments.router)
 app.include_router(dashboard.router)
+app.include_router(notifications.router)
 
 
 @app.get("/", tags=["Health"])

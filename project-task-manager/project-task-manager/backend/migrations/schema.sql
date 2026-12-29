@@ -87,3 +87,20 @@ CREATE TABLE revoked_tokens (
   expires_at DATETIME NOT NULL,
   INDEX idx_revoked_tokens_expires (expires_at)
 );
+
+-- Njoftimet e përdoruesve: caktim detyre, afat që po afrohet, koment i ri.
+CREATE TABLE notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  task_id INT NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  message VARCHAR(400) NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  dedupe_key VARCHAR(100) NULL,
+  UNIQUE KEY uq_notifications_dedupe (dedupe_key),
+  INDEX idx_notifications_user (user_id, is_read),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+  CONSTRAINT chk_notification_type CHECK (type IN ('ASSIGNED', 'DEADLINE', 'COMMENT'))
+);

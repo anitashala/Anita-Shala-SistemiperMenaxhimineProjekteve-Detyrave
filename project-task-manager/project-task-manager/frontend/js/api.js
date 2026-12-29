@@ -62,6 +62,7 @@ async function requireLogin() {
   document.documentElement.style.visibility = "hidden";
   if (await hasValidSession()) {
     document.documentElement.style.visibility = "";
+    initNotifications();
   } else {
     window.location.replace("login.html");
   }
@@ -125,4 +126,95 @@ function formatDate(value) {
 // Datat vijnë si YYYY-MM-DD, prandaj krahasohen si tekst me datën e sotme lokale (formati "sv-SE" jep po këtë format)
 function isPast(value) {
   return String(value).slice(0, 10) < new Date().toLocaleDateString("sv-SE");
+}
+
+// ---------- Njoftimet (zilja në shiritin e sipërm) ----------
+function initNotifications() {
+  const nav = document.querySelector(".topbar nav");
+  if (!nav) return;
+
+  const box = el("div", "notif");
+  const bell = el("button", "btn btn-light btn-small notif-bell", "Njoftime");
+  bell.type = "button";
+  bell.id = "notif-bell";
+  bell.setAttribute("aria-expanded", "false");
+  const badge = el("span", "notif-badge");
+  badge.hidden = true;
+  bell.appendChild(badge);
+
+  const panel = el("div", "notif-panel");
+  panel.hidden = true;
+  const head = el("div", "notif-head");
+  head.appendChild(el("strong", null, "Njoftimet"));
+  const readAll = el("button", "btn btn-light btn-small", "Shëno të gjitha si të lexuara");
+  readAll.type = "button";
+  head.appendChild(readAll);
+  const list = el("ul", "notif-list");
+  panel.append(head, list);
+  box.append(bell, panel);
+  nav.insertBefore(box, document.getElementById("logout-btn"));
+
+  async function open(item) {
+    try {
+      if (!item.is_read) await apiRequest(`/notifications/${item.id}/read`, { method: "POST" });
+    } catch (error) {
+      // edhe nëse shënimi dështon, detyra duhet të hapet
+    }
+    window.location.href = `tasks.html?project=${item.project_id}&task=${item.task_id}`;
+  }
+
+  async function refresh() {
+    try {
+      const data = await apiRequest("/notifications");
+      if (!data) return;
+      badge.textContent = data.unread_count > 99 ? "99+" : data.unread_count;
+      badge.hidden = data.unread_count === 0;
+      readAll.hidden = data.unread_count === 0;
+      list.textContent = "";
+      if (data.items.length === 0) {
+        list.appendChild(el("li", "notif-empty", "Nuk keni njoftime."));
+        return;
+      }
+      data.items.forEach((item) => {
+        const row = el("li");
+        const button = el("button", item.is_read ? "notif-item" : "notif-item notif-unread");
+        button.type = "button";
+        button.appendChild(el("span", null, item.message));
+        button.appendChild(el("small", null, formatDate(item.created_at)));
+        button.addEventListener("click", () => open(item));
+        row.appendChild(button);
+        list.appendChild(row);
+      });
+    } catch (error) {
+      list.textContent = "";
+      list.appendChild(el("li", "notif-empty", "Njoftimet nuk u ngarkuan."));
+    }
+  }
+
+  function setOpen(value) {
+    panel.hidden = !value;
+    bell.setAttribute("aria-expanded", String(value));
+    if (value) refresh();
+  }
+  bell.addEventListener("click", () => setOpen(panel.hidden));
+  document.addEventListener("click", (event) => {
+    if (!box.contains(event.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setOpen(false);
+  });
+  readAll.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    try {
+      await apiRequest("/notifications/read-all", { method: "POST" });
+    } finally {
+      refresh();
+    }
+  });
+
+  refresh();
+  // Rifreskim çdo minutë, vetëm kur faqja është e dukshme
+  setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 60000);
 }

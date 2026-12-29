@@ -26,6 +26,9 @@ COOKIE_NAME = "access_token"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax").lower()
 
+# Sa ditë para afatit njoftohet përgjegjësi i detyrës
+DEADLINE_REMINDER_DAYS = int(os.getenv("DEADLINE_REMINDER_DAYS", "3"))
+
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 
 if not JWT_SECRET:
