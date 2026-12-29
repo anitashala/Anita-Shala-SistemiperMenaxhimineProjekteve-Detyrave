@@ -61,6 +61,18 @@ def update_project(db, user, project_id, data):
     require_owner(db, project_id, user["id"])
     fields = build_update(data, not_nullable=("name",))
 
+    # Afati i ri i projektit nuk mund të jetë para afatit të ndonjë detyre ekzistuese
+    if fields.get("deadline") is not None:
+        latest = fetch_one(
+            db, "SELECT MAX(deadline) AS latest FROM tasks WHERE project_id = %s", (project_id,)
+        )["latest"]
+        if latest is not None and latest > fields["deadline"]:
+            raise AppError(
+                400,
+                "PROJECT_DEADLINE_BEFORE_TASKS",
+                f"The project deadline cannot be earlier than the deadline of an existing task ({latest}).",
+            )
+
     sets = ", ".join(f"{column} = %s" for column in fields)
     execute(db, f"UPDATE projects SET {sets} WHERE id = %s", (*fields.values(), project_id))
     return _project_view(db, project_id, user["id"])

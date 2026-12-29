@@ -26,6 +26,51 @@ const progressText = document.getElementById("progress-text");
 
 let myRole = null;
 
+const filterQ = document.getElementById("filter-q");
+const filterStatus = document.getElementById("filter-status");
+const filterPriority = document.getElementById("filter-priority");
+const filterAssignee = document.getElementById("filter-assignee");
+const filterSort = document.getElementById("filter-sort");
+const filterReset = document.getElementById("filter-reset");
+const DEFAULT_SORT = "created|asc";
+
+// Ndërton query string-un nga filtrat e zgjedhur; filtrimi dhe renditja bëhen në backend
+function buildTaskQuery() {
+  const params = new URLSearchParams();
+  const query = filterQ.value.trim();
+  if (query) params.set("q", query);
+  if (filterStatus.value) params.set("status", filterStatus.value);
+  if (filterPriority.value) params.set("priority", filterPriority.value);
+  if (filterAssignee.value) params.set("assigned_to", filterAssignee.value);
+  const [sort, order] = filterSort.value.split("|");
+  params.set("sort", sort);
+  params.set("order", order);
+  const text = params.toString();
+  return text ? "?" + text : "";
+}
+
+// A ka filtra aktivë? (renditja vetëm nuk llogaritet si filtër)
+function hasActiveFilters() {
+  return Boolean(filterQ.value.trim() || filterStatus.value || filterPriority.value || filterAssignee.value);
+}
+
+let searchTimer = null;
+filterQ.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadTasks, 300); // pret pak që të mos bëhet kërkesë për çdo shkronjë
+});
+[filterStatus, filterPriority, filterAssignee, filterSort].forEach((control) =>
+  control.addEventListener("change", loadTasks)
+);
+filterReset.addEventListener("click", () => {
+  filterQ.value = "";
+  filterStatus.value = "";
+  filterPriority.value = "";
+  filterAssignee.value = "";
+  filterSort.value = DEFAULT_SORT;
+  loadTasks();
+});
+
 const taskFormTitle = document.getElementById("task-form-title");
 const taskFormHint = document.getElementById("task-form-hint");
 const taskSubmit = document.getElementById("task-submit");
@@ -89,8 +134,10 @@ function makeAvatar(name, extraClass) {
 // Numri i detyrave dhe shiriti i përparimit (sa detyra janë "Përfunduar")
 function showProgress(tasks) {
   tasksCount.textContent = tasks.length === 1 ? "1 detyrë" : tasks.length + " detyra";
-  if (tasks.length === 0) {
+  // Me filtra aktivë lista është vetëm një pjesë e projektit, ndaj shiriti i përparimit fshihet
+  if (tasks.length === 0 || hasActiveFilters()) {
     progressBox.hidden = true;
+    if (hasActiveFilters()) tasksCount.textContent += " (të filtruara)";
     return;
   }
   const done = tasks.filter((task) => task.status === "DONE").length;
@@ -112,6 +159,12 @@ async function loadProject() {
   projectTitle.textContent = project.name;
   projectDescription.textContent = project.description || "";
   memberForm.hidden = myRole !== "OWNER";
+  // Zgjedhësi i datës nuk lejon afat pas afatit të projektit (backend-i e kontrollon përsëri)
+  const taskDeadline = document.getElementById("task-deadline");
+  if (project.deadline) {
+    taskDeadline.max = String(project.deadline).slice(0, 10);
+    taskDeadline.title = "Afati nuk mund të jetë pas afatit të projektit (" + formatDate(project.deadline) + ")";
+  }
   return true;
 }
 
@@ -128,6 +181,15 @@ async function loadMembers() {
     const none = el("option", null, "Pa caktuar");
     none.value = "";
     assigneeSelect.appendChild(none);
+
+    // Filtri i përgjegjësit: ruan zgjedhjen aktuale kur rifreskohet lista e anëtarëve
+    const selectedAssignee = filterAssignee.value;
+    filterAssignee.textContent = "";
+    [["", "Të gjithë"], ["none", "Pa caktuar"]].forEach(([value, label]) => {
+      const option = el("option", null, label);
+      option.value = value;
+      filterAssignee.appendChild(option);
+    });
 
     members.forEach((member) => {
       const item = el("li", "member");
@@ -152,7 +214,12 @@ async function loadMembers() {
       const option = el("option", null, member.full_name);
       option.value = member.user_id;
       assigneeSelect.appendChild(option);
+
+      const filterOption = el("option", null, member.full_name);
+      filterOption.value = member.user_id;
+      filterAssignee.appendChild(filterOption);
     });
+    filterAssignee.value = selectedAssignee;
   } catch (error) {
     setState(membersState, "error", error.message, loadMembers);
   }
@@ -199,10 +266,16 @@ async function loadTasks() {
   tasksList.textContent = "";
 
   try {
-    const tasks = (await apiRequest(`/projects/${projectId}/tasks`)) || [];
+    const tasks = (await apiRequest(`/projects/${projectId}/tasks${buildTaskQuery()}`)) || [];
     showProgress(tasks);
     if (tasks.length === 0) {
-      setState(tasksState, "empty", "Ky projekt nuk ka ende detyra. Krijo të parën më sipër.");
+      setState(
+        tasksState,
+        "empty",
+        hasActiveFilters()
+          ? "Asnjë detyrë nuk përputhet me kërkimin ose filtrat. Provo t’i pastrosh."
+          : "Ky projekt nuk ka ende detyra. Krijo të parën më sipër."
+      );
       return;
     }
     setState(tasksState, "none");

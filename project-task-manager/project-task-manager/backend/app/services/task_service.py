@@ -78,20 +78,81 @@ def _require_status_permission(db, task, user_id):
         )
 
 
-def list_tasks(db, user, project_id):
+def _check_deadline_within_project(project, deadline):
+    """Afati i detyrës nuk mund të jetë pas afatit të projektit (nëse projekti ka afat)."""
+    if deadline is not None and project["deadline"] is not None and deadline > project["deadline"]:
+        raise AppError(
+            400,
+            "DEADLINE_AFTER_PROJECT",
+            f"The task deadline cannot be later than the project deadline ({project['deadline']}).",
+        )
+
+
+# Renditja: emrat e kolonave vijnë vetëm nga ky fjalor (lista e lejuar), kurrë nga përdoruesi.
+# Afatet bosh vendosen gjithmonë në fund; prioriteti dhe statusi renditen sipas rëndësisë, jo alfabetikisht.
+_SORT_EXPRESSIONS = {
+    "created": "t.id",
+    "deadline": "t.deadline",
+    "priority": "CASE t.priority WHEN 'LOW' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END",
+    "status": "CASE t.status WHEN 'TODO' THEN 1 WHEN 'IN_PROGRESS' THEN 2 ELSE 3 END",
+    "title": "t.title",
+}
+
+
+def _escape_like(text):
+    """Karakteret %, _ dhe ! kërkohen si tekst i zakonshëm, jo si shenja zëvendësuese (shenja ikëse është '!')."""
+    return text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
+
+def list_tasks(db, user, project_id, filters=None):
+    filters = filters or {}
     get_project_or_404(db, project_id)
     membership = require_member(db, project_id, user["id"])
-    tasks = fetch_all(db, TASK_SELECT + " WHERE t.project_id = %s ORDER BY t.id", (project_id,))
+
+    where = ["t.project_id = %s"]
+    params = [project_id]
+
+    query = (filters.get("q") or "").strip()
+    if query:
+        pattern = "%" + _escape_like(query) + "%"
+        where.append("(t.title LIKE %s ESCAPE '!' OR t.description LIKE %s ESCAPE '!')")
+        params += [pattern, pattern]
+    if filters.get("status"):
+        where.append("t.status = %s")
+        params.append(filters["status"])
+    if filters.get("priority"):
+        where.append("t.priority = %s")
+        params.append(filters["priority"])
+
+    assignee = filters.get("assigned_to")
+    if assignee == "none":
+        where.append("t.assigned_to IS NULL")
+    elif assignee:
+        if not assignee.isdigit():
+            raise AppError(400, "VALIDATION_ERROR", "assigned_to must be a user id or 'none'.")
+        where.append("t.assigned_to = %s")
+        params.append(int(assignee))
+
+    sort = _SORT_EXPRESSIONS[filters.get("sort", "created")]
+    direction = "DESC" if filters.get("order") == "desc" else "ASC"
+    order_by = f"{sort} {direction}, t.id ASC"
+    if filters.get("sort") == "deadline":
+        order_by = f"(t.deadline IS NULL), {order_by}"  # pa afat gjithmonë në fund
+
+    tasks = fetch_all(
+        db, TASK_SELECT + " WHERE " + " AND ".join(where) + " ORDER BY " + order_by, tuple(params)
+    )
     for task in tasks:
         _set_permission_flags(task, membership["member_role"], user["id"])
     return tasks
 
 
 def create_task(db, user, data):
-    get_project_or_404(db, data.project_id)
+    project = get_project_or_404(db, data.project_id)
     require_member(db, data.project_id, user["id"])
     if data.assigned_to is not None:
         _check_assignee(db, data.project_id, data.assigned_to)
+    _check_deadline_within_project(project, data.deadline)
 
     task_id = execute(
         db,
@@ -122,6 +183,10 @@ def update_task(db, user, task_id, data):
 
     if fields.get("assigned_to") is not None:
         _check_assignee(db, task["project_id"], fields["assigned_to"])
+
+    # Rregulli kontrollohet edhe gjatë editimit, por vetëm kur afati po ndryshon
+    if "deadline" in fields:
+        _check_deadline_within_project(get_project_or_404(db, task["project_id"]), fields["deadline"])
 
     sets = ", ".join(f"{column} = %s" for column in fields)
     execute(db, f"UPDATE tasks SET {sets} WHERE id = %s", (*fields.values(), task_id))

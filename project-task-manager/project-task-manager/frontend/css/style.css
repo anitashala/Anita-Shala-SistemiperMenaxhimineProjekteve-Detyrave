@@ -420,6 +420,24 @@ textarea { min-height: 72px; resize: vertical; }
 .section-head { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 14px; }
 .section-head h2 { margin: 0; }
 
+/* Kërkimi, filtrat dhe renditja e detyrave: kërkimi në rreshtin e parë, filtrat poshtë, renditja + "Pastro" në fund */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+.filters .field { margin-bottom: 0; }
+.filters label { font-size: 0.85rem; margin-bottom: 4px; }
+.filters-search { grid-column: 1 / -1; }
+.filters-sort { grid-column: span 2; }
+.filters-reset { justify-self: end; }
+@media (max-width: 600px) {
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters-sort { grid-column: 1 / -1; }
+}
+
 .avatar {
   flex: none;
   display: grid;

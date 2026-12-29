@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Response
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.db.database import get_db
 from app.dependencies import get_current_user
@@ -52,5 +54,23 @@ def remove_member(
 
 
 @router.get("/{project_id}/tasks")
-def list_project_tasks(project_id: int, db=Depends(get_db), user=Depends(get_current_user)):
-    return task_service.list_tasks(db, user, project_id)
+def list_project_tasks(
+    project_id: int,
+    q: Optional[str] = Query(None, max_length=100, description="Kërkim në titull dhe përshkrim"),
+    status: Optional[Literal["TODO", "IN_PROGRESS", "DONE"]] = None,
+    priority: Optional[Literal["LOW", "MEDIUM", "HIGH"]] = None,
+    assigned_to: Optional[str] = Query(None, description="ID e përgjegjësit ose 'none' për të pacaktuarat"),
+    sort: Literal["created", "deadline", "priority", "status", "title"] = "created",
+    order: Literal["asc", "desc"] = "asc",
+    db=Depends(get_db),
+    user=Depends(get_current_user),
+):
+    filters = {
+        "q": q,
+        "status": status,
+        "priority": priority,
+        "assigned_to": assigned_to,
+        "sort": sort,
+        "order": order,
+    }
+    return task_service.list_tasks(db, user, project_id, filters)

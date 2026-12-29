@@ -94,6 +94,55 @@
           <h2>Detyrat</h2>
           <span id="tasks-count" class="muted"></span>
         </div>
+        <form id="task-filters" class="filters" novalidate aria-label="Kërko, filtro dhe rendit detyrat">
+          <div class="field filters-search">
+            <label for="filter-q">Kërko</label>
+            <input id="filter-q" type="search" maxlength="100" placeholder="Titull ose përshkrim…">
+          </div>
+          <div class="field">
+            <label for="filter-status">Statusi</label>
+            <select id="filter-status">
+              <option value="">Të gjitha</option>
+              <option value="TODO">Për t’u bërë</option>
+              <option value="IN_PROGRESS">Në progres</option>
+              <option value="DONE">Përfunduar</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-priority">Prioriteti</label>
+            <select id="filter-priority">
+              <option value="">Të gjitha</option>
+              <option value="HIGH">E lartë</option>
+              <option value="MEDIUM">Mesatare</option>
+              <option value="LOW">E ulët</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-assignee">Përgjegjësi</label>
+            <select id="filter-assignee">
+              <option value="">Të gjithë</option>
+              <option value="none">Pa caktuar</option>
+            </select>
+          </div>
+          <div class="field filters-sort">
+            <label for="filter-sort">Rendit sipas</label>
+            <select id="filter-sort">
+              <option value="created|asc">Krijimit (më të vjetrat)</option>
+              <option value="created|desc">Krijimit (më të rejat)</option>
+              <option value="deadline|asc">Afatit (më i afërti)</option>
+              <option value="deadline|desc">Afatit (më i largëti)</option>
+              <option value="priority|desc">Prioritetit (nga e larta)</option>
+              <option value="priority|asc">Prioritetit (nga e ulëta)</option>
+              <option value="status|asc">Statusit (Për t’u bërë → Përfunduar)</option>
+              <option value="status|desc">Statusit (Përfunduar → Për t’u bërë)</option>
+              <option value="title|asc">Titullit (A–Z)</option>
+              <option value="title|desc">Titullit (Z–A)</option>
+            </select>
+          </div>
+          <div class="field filters-reset">
+            <button type="button" id="filter-reset" class="btn btn-light btn-small">Pastro</button>
+          </div>
+        </form>
         <div id="tasks-state" class="state" hidden></div>
         <div id="tasks-list"></div>
       </div>

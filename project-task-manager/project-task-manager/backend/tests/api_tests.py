@@ -493,4 +493,116 @@ check("T63", "Editim: prioritet i palejuar", "400 VALIDATION_ERROR",
       is_error(r, 400, "VALIDATION_ERROR"), f"status {r[0]}")
 call("DELETE", f"/projects/{et_project}", token=owner_token)
 
+# ------------------------------------------------ Afati i detyrës nuk tejkalon afatin e projektit
+r = call("POST", "/projects", {"name": f"Projekt afatesh {RUN_ID}", "deadline": "2027-06-30"}, owner_token)
+dl_project = data_of(r).get("id")
+call("POST", f"/projects/{dl_project}/members", {"email": email("member")}, owner_token)
+
+r = call("POST", "/tasks", {"project_id": dl_project, "title": "Pas afatit", "deadline": "2027-07-01"}, owner_token)
+check("T64", "Krijim detyre me afat pas afatit të projektit", "400 DEADLINE_AFTER_PROJECT",
+      is_error(r, 400, "DEADLINE_AFTER_PROJECT"), f"status {r[0]}")
+
+r = call("POST", "/tasks", {"project_id": dl_project, "title": "Në ditën e fundit", "deadline": "2027-06-30"}, owner_token)
+boundary_task = data_of(r).get("id")
+check("T65", "Afati i detyrës i barabartë me afatin e projektit lejohet", "201",
+      r[0] == 201, f"status {r[0]}")
+
+r = call("POST", "/tasks", {"project_id": dl_project, "title": "Para afatit", "deadline": "2027-05-01"}, owner_token)
+early_task = data_of(r).get("id")
+check("T66", "Afati i detyrës para afatit të projektit lejohet", "201",
+      r[0] == 201, f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{early_task}", {"deadline": "2027-08-15"}, owner_token)
+still = next((t for t in call("GET", f"/projects/{dl_project}/tasks", token=owner_token)[1] or []
+              if t["id"] == early_task), {})
+check("T67", "Editim: afati i detyrës zhvendoset pas afatit të projektit",
+      "400 DEADLINE_AFTER_PROJECT dhe afati mbetet i pandryshuar",
+      is_error(r, 400, "DEADLINE_AFTER_PROJECT") and str(still.get("deadline"))[:10] == "2027-05-01", f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{early_task}", {"deadline": "2027-06-15"}, owner_token)
+check("T68", "Editim: afati i detyrës brenda afatit të projektit", "200",
+      r[0] == 200 and str(data_of(r).get("deadline"))[:10] == "2027-06-15", f"status {r[0]}")
+
+r = call("PATCH", f"/tasks/{early_task}", {"title": "Vetëm titulli"}, owner_token)
+check("T69", "Editim pa prekur afatin nuk e rikontrollon afatin", "200",
+      r[0] == 200, f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{dl_project}", {"deadline": "2027-06-20"}, owner_token)
+check("T70", "Afati i projektit shkurtohet para afatit të një detyre ekzistuese",
+      "400 PROJECT_DEADLINE_BEFORE_TASKS",
+      is_error(r, 400, "PROJECT_DEADLINE_BEFORE_TASKS"), f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{dl_project}", {"deadline": "2027-09-01"}, owner_token)
+check("T71", "Afati i projektit zgjatet", "200",
+      r[0] == 200 and str(data_of(r).get("deadline"))[:10] == "2027-09-01", f"status {r[0]}")
+
+r = call("PATCH", f"/projects/{dl_project}", {"deadline": None}, owner_token)
+r2 = call("POST", "/tasks", {"project_id": dl_project, "title": "Pa kufi", "deadline": "2030-01-01"}, owner_token)
+check("T72", "Projekt pa afat: detyra mund të ketë çdo afat", "200 për heqjen e afatit dhe 201 për detyrën",
+      r[0] == 200 and r2[0] == 201, f"statuset {r[0]}, {r2[0]}")
+call("DELETE", f"/projects/{dl_project}", token=owner_token)
+
+# ------------------------------------------------ Kërkimi, filtrimi dhe renditja e detyrave
+r = call("POST", "/projects", {"name": f"Projekt filtrash {RUN_ID}"}, owner_token)
+fp = data_of(r).get("id")
+call("POST", f"/projects/{fp}/members", {"email": email("member")}, owner_token)
+
+
+def mk(title, priority, assignee, deadline, description=None):
+    body = {"project_id": fp, "title": title, "priority": priority, "assigned_to": assignee,
+            "deadline": deadline, "description": description}
+    return data_of(call("POST", "/tasks", body, owner_token)).get("id")
+
+
+fa = mk("Ndërtimi i login", "HIGH", member_id, "2027-03-01", "forma e kyçjes")
+fb = mk("Testimi", "LOW", owner_id, "2027-01-15")
+fc = mk("Dokumentacion login", "MEDIUM", None, None)
+fd = mk("Prezantimi 100%", "HIGH", owner_id, "2027-02-10", "slides_final")
+call("PATCH", f"/tasks/{fb}", {"status": "DONE"}, owner_token)
+call("PATCH", f"/tasks/{fc}", {"status": "IN_PROGRESS"}, owner_token)
+
+
+def ids(query):
+    r = call("GET", f"/projects/{fp}/tasks{query}", token=owner_token)
+    return [t["id"] for t in r[1]] if r[0] == 200 and isinstance(r[1], list) else None
+
+
+check("T73", "Kërkim në titull", "kthen vetëm detyrat me 'login' në titull",
+      ids("?q=login") == [fa, fc], f"{ids('?q=login')}")
+check("T74", "Kërkim në përshkrim (pa dallim shkronjash të mëdha/vogla)", "'FORMA' gjen detyrën me përshkrim 'forma e kyçjes'",
+      ids("?q=FORMA") == [fa], f"{ids('?q=FORMA')}")
+check("T75", "Filtër sipas statusit", "status=DONE kthen vetëm detyrën e përfunduar",
+      ids("?status=DONE") == [fb], f"{ids('?status=DONE')}")
+check("T76", "Filtër sipas prioritetit", "priority=HIGH kthen dy detyrat me prioritet të lartë",
+      ids("?priority=HIGH") == [fa, fd], f"{ids('?priority=HIGH')}")
+check("T77", "Filtër sipas përgjegjësit dhe 'pa caktuar'", "assigned_to=<id> kthen detyrën e tij; assigned_to=none kthen të pacaktuarat",
+      ids(f"?assigned_to={member_id}") == [fa] and ids("?assigned_to=none") == [fc],
+      f"{ids(f'?assigned_to={member_id}')}, {ids('?assigned_to=none')}")
+check("T78", "Renditje sipas afatit (më i afërti), afatet bosh në fund", "B, D, A, C",
+      ids("?sort=deadline&order=asc") == [fb, fd, fa, fc], f"{ids('?sort=deadline&order=asc')}")
+check("T79", "Renditje sipas afatit (më i largëti), afatet bosh prapë në fund", "A, D, B, C",
+      ids("?sort=deadline&order=desc") == [fa, fd, fb, fc], f"{ids('?sort=deadline&order=desc')}")
+by_priority = ids("?sort=priority&order=desc")
+check("T80", "Renditje sipas prioritetit (nga e larta)", "HIGH (A, D), pastaj MEDIUM (C), pastaj LOW (B)",
+      by_priority == [fa, fd, fc, fb], f"{by_priority}")
+check("T81", "Renditje sipas statusit dhe titullit", "status asc: TODO, TODO, IN_PROGRESS, DONE; title asc alfabetik",
+      ids("?sort=status&order=asc") == [fa, fd, fc, fb] and ids("?sort=title&order=asc") == [fc, fa, fd, fb],
+      f"{ids('?sort=status&order=asc')}, {ids('?sort=title&order=asc')}")
+check("T82", "Filtra të kombinuar", "priority=HIGH + assigned_to=<owner> + sort afati = vetëm D",
+      ids(f"?priority=HIGH&assigned_to={owner_id}&sort=deadline") == [fd], f"{ids(f'?priority=HIGH&assigned_to={owner_id}')}")
+check("T83", "Karakteri % kërkohet si tekst, jo si shenjë zëvendësuese", "q=100% gjen vetëm 'Prezantimi 100%'; q=% pa përputhje të gjera",
+      ids("?q=100%25") == [fd] and ids("?q=%25") == [fd], f"{ids('?q=100%25')}, {ids('?q=%25')}")
+check("T84", "Kërkim me tekst SQL injection", "pa gabim, pa rezultate dhe lista e plotë mbetet e paprekur",
+      ids("?q=%27%20OR%201%3D1%20--") == [] and len(ids("") or []) == 4, f"{ids('?q=%27%20OR%201%3D1%20--')}")
+
+bad = [call("GET", f"/projects/{fp}/tasks{q}", token=owner_token)[0]
+       for q in ("?status=FINISHED", "?priority=URGENT", "?sort=password", "?order=sideways", "?assigned_to=abc")]
+check("T85", "Parametra të pavlefshëm refuzohen", "400 për status, prioritet, sort, order dhe assigned_to të gabuar",
+      all(code == 400 for code in bad), f"statuset {bad}")
+
+r = call("GET", f"/projects/{fp}/tasks?status=TODO", token=outsider_token)
+check("T86", "Jo-anëtar nuk i filtron detyrat e projektit", "403 FORBIDDEN",
+      is_error(r, 403, "FORBIDDEN"), f"status {r[0]}")
+call("DELETE", f"/projects/{fp}", token=owner_token)
+
 finish()
